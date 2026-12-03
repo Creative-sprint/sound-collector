@@ -50,23 +50,26 @@ body.scanning header, body.scanning #panel, body.scanning #coach { opacity: 0; p
 #collection { width: min(17.5rem, 42vw); bottom: 2.2rem; padding: 1.4rem 1.2rem 1rem; }
 
 /* The panel for one thing: its three sounds, then pause and volume. It is as tall as it needs to be. */
-#panel { width: min(21rem, 46vw); padding: 1rem 1rem 1.1rem; max-height: calc(100% - 6.4rem); overflow-y: auto; }
-#options { display: grid; gap: 0.25rem; }
-.opt { display: flex; align-items: center; gap: 0.6rem; text-align: left; padding: 0.9rem 0.9rem 0.95rem; border-radius: 18px; transition: background 0.25s; }
-.opt.on { background: rgba(255, 255, 255, 0.16); }
-.opt:not(.on):hover { background: rgba(255, 255, 255, 0.07); }
-.opt span { flex: 1; min-width: 0; }
-.opt b { display: block; font-size: 1.3rem; font-weight: 700; line-height: 1.15; }
-.opt em { display: block; margin-top: 0.4rem; font-size: 1.02rem; line-height: 1.2; color: rgba(255, 255, 255, 0.95); }
-.opt .viz { flex: none; width: 52px; height: 36px; align-self: flex-start; }
+#panel { width: min(23rem, 48vw); padding: 1.7rem 1.6rem 1.5rem; border-radius: 26px; background: rgba(104, 128, 158, 0.34); max-height: calc(100% - 6.4rem); overflow-y: auto; }
+#options { display: grid; gap: 0.7rem; }
+/* Each sound sits on its own sheet of glass. Only the chosen one's sheet shows: a paler, milkier
+   pane lying on the panel, with a soft edge where it catches the light. */
+.opt { position: relative; display: block; width: 100%; text-align: left; padding: 1.25rem 1.3rem 1.45rem; border-radius: 26px; border: 1px solid transparent; transition: background 0.3s, border-color 0.3s, box-shadow 0.3s; }
+.opt.on { background: linear-gradient(165deg, rgba(255, 255, 255, 0.17), rgba(255, 255, 255, 0.11) 70%); border-color: rgba(255, 255, 255, 0.05); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 4px 18px rgba(20, 30, 60, 0.08); -webkit-backdrop-filter: blur(10px) brightness(1.08); backdrop-filter: blur(10px) brightness(1.08); }
+.opt:not(.on):hover { background: rgba(255, 255, 255, 0.05); }
+.opt span { display: block; }
+.opt b { display: block; padding-right: 3.4rem; font-size: 1.42rem; font-weight: 700; line-height: 1.1; letter-spacing: -0.005em; }
+.opt em { display: block; margin-top: 0.7rem; font-size: 1.1rem; line-height: 1.16; color: #fff; }
+/* The moving picture sits at the top right, level with the name; the description runs the full width beneath. */
+.opt .viz { position: absolute; top: 1.05rem; right: 1.2rem; width: 46px; height: 32px; }
 
-#pause { align-self: center; width: 2.4rem; height: 2.4rem; margin-top: 0.7rem; position: relative; }
+#pause { align-self: center; width: 2.4rem; height: 2.4rem; margin-top: 0.9rem; position: relative; }
 #pause::before, #pause::after { content: ''; position: absolute; top: 0.5rem; bottom: 0.5rem; width: 0.32rem; border-radius: 1px; background: #fff; }
 #pause::before { left: 0.72rem; }
 #pause::after { right: 0.72rem; }
 #pause.paused::before { left: 0.8rem; right: auto; width: 0; top: 0.5rem; bottom: 0.5rem; background: none; border-left: 0.95rem solid #fff; border-top: 0.7rem solid transparent; border-bottom: 0.7rem solid transparent; border-radius: 0; }
 #pause.paused::after { display: none; }
-#volume { display: flex; align-items: center; gap: 0.5rem; margin: 0.5rem 0.5rem 0; }
+#volume { display: flex; align-items: center; gap: 0.6rem; margin: 0.7rem 0.1rem 0; }
 #volume input { flex: 1; min-width: 0; height: 1.2rem; -webkit-appearance: none; appearance: none; background: none; --fill: 50%; }
 #volume input::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; background: linear-gradient(90deg, #fff var(--fill), rgba(255, 255, 255, 0.35) var(--fill)); }
 #volume input::-moz-range-track { height: 6px; border-radius: 3px; background: rgba(255, 255, 255, 0.35); }
@@ -124,10 +127,12 @@ body.scanning header, body.scanning #panel, body.scanning #coach { opacity: 0; p
   #panel, #collection { top: 3.4rem; }
   #collection { bottom: 0.8rem; width: min(15rem, 40vw); padding: 0.8rem 0.9rem 0.7rem; }
   #panel { width: min(17rem, 44vw); padding: 0.5rem 0.6rem 0.6rem; max-height: calc(100% - 4rem); }
+  #options { gap: 0.15rem; }
   .opt { padding: 0.45rem 0.6rem; border-radius: 12px; }
   .opt b { font-size: 0.95rem; }
   .opt em { font-size: 0.75rem; margin-top: 0.15rem; }
-  .opt .viz { width: 40px; height: 28px; }
+  .opt .viz { width: 36px; height: 25px; top: 0.3rem; right: 0.5rem; }
+  .opt b { padding-right: 2.6rem; }
   #pause { margin-top: 0.2rem; width: 1.9rem; height: 1.9rem; }
   #pause::before, #pause::after { top: 0.4rem; bottom: 0.4rem; width: 0.26rem; }
   #pause::before { left: 0.55rem; }
