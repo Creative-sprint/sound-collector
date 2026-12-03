@@ -591,7 +591,27 @@ rng_world = rng; rng = np.random.default_rng(23)
 
 SKY_V1 = 0.80
 _ones = lambda a: np.ones(a.shape[:2], np.float32)
-sky_hi = hi[:int(SKY_V1 * HH)]                          # the canvas as painted, cypress included
+# The cypress and the spire are painted out of the backdrop (they stand in front of it as 3D objects):
+# the colour of the sky round them is run across the gap, and ribbons of real sky brushwork are laid
+# over it further down.
+holem = (blur((blur((hole > 0.5).astype(np.float32), 3) > 0.6).astype(np.float32), 16) > 0.02).astype(np.float32)   # drop specks, then grow
+print("HOLE fraction", float(holem.mean()))
+fill = sc.inpaint(img.astype(np.float32), holem)
+fill_b = blur(fill, 3)
+_m = np.clip(resize(blur(holem, 4), HW, HH) * 1.6, 0, 1)[..., None]
+hi_f = hi * (1 - _m) + resize(np.dstack([fill, _ones(fill)]), HW, HH)[..., :3] * _m
+del _m
+sky_hi = hi_f[:int(SKY_V1 * HH)]
+# the star discs are re-cut from the cleaned canvas, so none carries a piece of the tree
+hip = np.pad(hi_f, ((400, 400), (400, 400), (0, 0)), mode='reflect')
+for si, (u, v, rad) in enumerate([(s_[1], s_[2], s_[3]) for s_ in STARS] + [MOON]):
+    cxp, cyp_ = cu(u) * HW + 400, cv(v) * HH + 400; rp = rad * W0
+    a_ = hip[int(cyp_ - rp):int(cyp_ + rp), int(cxp - rp):int(cxp + rp)]
+    a_ = resize(np.dstack([a_, _ones(a_)]), SC, SC); a_[..., 3] = star_alpha
+    cy_, cx_ = divmod(si, 4)
+    sat[cy_ * SC:(cy_ + 1) * SC, cx_ * SC:(cx_ + 1) * SC] = a_
+save(sat, os.path.join(TEXW, "star_atlas.png")); IMG_STARS.reload()
+del hip, hi_f
 SW_ = 3072; SH_ = int(round(SW_ * sky_hi.shape[0] / HW))
 save(resize(np.dstack([sky_hi, _ones(sky_hi)]), SW_, SH_), os.path.join(TEXW, "sky_painted.png"))
 del sky_hi
@@ -696,7 +716,7 @@ def ribbons(n_seeds, K, S, h, wr, R):
     relative to the eye), uvs, vertex alpha, faces."""
     nu0 = rng.uniform(0, 1, n_seeds); nv0 = rng.uniform(0, 0.77, n_seeds)
     U, V = trace(nu0, nv0, K // 2, K - K // 2 + S, h)
-    ok = ((U > -0.02) & (U < 1.02) & (V > -0.02) & (V < hz(np.clip(U, 0, 1)) - 0.012) & (sample(hole, U, V) < 0.2)).all(axis=1)
+    ok = ((U > -0.02) & (U < 1.02) & (V > -0.02) & (V < hz(np.clip(U, 0, 1)) - 0.012) & (sample(holem, U, V) < 0.5)).all(axis=1)
     U, V = U[ok], V[ok]; n = len(U)
     x = U * ASPECT; y = -V
     tx = np.gradient(x, axis=1); ty = np.gradient(y, axis=1); tl = np.hypot(tx, ty) + 1e-9
@@ -785,7 +805,10 @@ sxx = PU[:, :, None] * ASPECT + snx[:, :, None] * offs * w * flip; syy = -PV[:, 
 gdir = inv_map(gxx / ASPECT, -gyy).reshape(-1, 3)
 suv = sky_uv(sxx / ASPECT, -syy).reshape(-1, 2)
 kk = np.arange(KS + 1); ak = np.clip(np.minimum(kk, KS - kk) / 2.0, 0, 1); ak = ak * ak * (3 - 2 * ak)
-salpha = np.broadcast_to(ak[None, :, None] * aj[None, None, :], (n, KS + 1, 4)).reshape(-1)
+_vu = gxx / ASPECT; _vv = -gyy
+_outd = np.maximum(np.maximum(-_vu, _vu - 1) * ASPECT, -_vv)          # how far outside the painting's frame
+_ed = np.clip((_outd + 0.01) / 0.05, 0, 1); _ed = np.where(_vv > 0.99, 1.0, _ed)
+salpha = (ak[None, :, None] * aj[None, None, :] * _ed).reshape(-1)
 base = (np.arange(n) * (KS + 1) * 4)[:, None, None] + (kk[:-1] * 4)[None, :, None] + np.arange(3)[None, None, :]
 sf = np.stack([base, base + 4, base + 5, base + 1], -1).reshape(-1, 4)
 O_SURR = C + Fv * 1450
@@ -798,6 +821,48 @@ for g, Rg in enumerate([928, 896, 862, 828]):
     me = build_mesh(f"sky_surround_{g}", gdir[vi] * Rg + C - O_SURR, ff, cols=np.c_[np.ones((len(vi), 3)), salpha[vi]], uvs=suv[vi], mats=[M_SKY_SOFT])
     new_obj(f"hs_sky_surround_{g}", me, L_SKY, loc=tuple(O_SURR), sound="sky")
 print("SURROUND ribbons", n, "sources", len(SU))
+
+# Where the tree was: ribbons of real sky brushwork over the gap, following the strokes either side.
+KP, HP = 8, 0.02
+pu = rng.uniform(0.02, 0.98, 9000); pv = rng.uniform(0.02, 0.74, 9000)
+QU, QV = trace(pu, pv, KP // 2, KP - KP // 2, HP)
+ok = ((QU > 0.01) & (QU < 0.99) & (QV > 0.01) & (QV < hz(np.clip(QU, 0, 1)) - 0.03) & (sample(holem, QU, QV) < 0.5)).all(axis=1)
+for su_, sv_, rad_ in [(cu(q_[1]), cv(q_[2]), q_[3] * ASPECT) for q_ in STARS] + [(cu(MOON[0]), cv(MOON[1]), MOON[2] * ASPECT * 0.85)]:
+    ok &= (np.hypot((QU - su_) * ASPECT, QV - sv_) > rad_ * 1.2).all(axis=1)
+QU, QV = QU[ok], QV[ok]; q_col = sample(plate_b4, QU, QV).mean(axis=1)
+# stroke direction carried across the gap from both sides
+_ok = 1 - holem; _c2 = FLOW_X * FLOW_X - FLOW_Y * FLOW_Y; _s2 = 2 * FLOW_X * FLOW_Y
+_th2 = 0.5 * np.arctan2(blur(_s2 * _ok, 40), blur(_c2 * _ok, 40))
+GFX, GFY = np.cos(_th2), np.sin(_th2)
+cand_u = rng.uniform(0, 1, 60000); cand_v = rng.uniform(0, 0.8, 60000)
+inh = (sample(holem, cand_u, cand_v) > 0.5) & (cand_v < hz(cand_u) + 0.03)
+hu, hv = cand_u[inh][:900], cand_v[inh][:900]; n = len(hu)
+def htrace(sign):
+    x, y = hu.copy(), hv.copy(); out = []
+    dx, dy = sample(GFX, x, y), sample(GFY, x, y); f0 = np.where(dx < 0, -1.0, 1.0) * sign; dx, dy = dx * f0, dy * f0
+    for _ in range(KP // 2):
+        x = x + dx * HP / ASPECT; y = y - dy * HP; out.append((x, y))
+        nx_, ny_ = sample(GFX, x, y), sample(GFY, x, y); f_ = np.where(nx_ * dx + ny_ * dy < 0, -1.0, 1.0); dx, dy = nx_ * f_, ny_ * f_
+    return out
+hb = htrace(-1)[::-1]; hf = htrace(1)
+HU = np.stack([p_[0] for p_ in hb] + [hu] + [p_[0] for p_ in hf], 1); HV = np.stack([p_[1] for p_ in hb] + [hv] + [p_[1] for p_ in hf], 1)
+h_target = sample(fill_b, hu, hv)
+cand = rng.integers(0, len(QU), (n, 120))
+pick = cand[np.arange(n), np.argmin(((q_col[cand] - h_target[:, None, :]) ** 2).sum(axis=2) + rng.uniform(0, 0.002, (n, 120)), axis=1)]
+PU2, PV2 = QU[pick], QV[pick]
+hnx, hny = nrm2(HU * ASPECT, -HV); qnx, qny = nrm2(PU2 * ASPECT, -PV2)
+w = rng.uniform(0.035, 0.055, n)[:, None, None]
+hxx = HU[:, :, None] * ASPECT + hnx[:, :, None] * offs * w; hyy = -HV[:, :, None] + hny[:, :, None] * offs * w
+qxx = PU2[:, :, None] * ASPECT + qnx[:, :, None] * offs * w; qyy = -PV2[:, :, None] + qny[:, :, None] * offs * w
+hpos = (ray(hxx / ASPECT, -hyy) * 904.0).reshape(-1, 3)
+kk = np.arange(KP + 1); ak = np.clip(np.minimum(kk, KP - kk) / 2.0, 0, 1); ak = ak * ak * (3 - 2 * ak)
+halpha = (ak[None, :, None] * aj[None, None, :] * np.clip(sample(blur(holem, 16), hxx / ASPECT, -hyy) * 3.0, 0, 1)).reshape(-1)
+base = (np.arange(n) * (KP + 1) * 4)[:, None, None] + (kk[:-1] * 4)[None, :, None] + np.arange(3)[None, None, :]
+hfc = np.stack([base, base + 4, base + 5, base + 1], -1).reshape(-1, 4)
+O_PATCH = C + Fv * 1250
+me = build_mesh("sky_patch", hpos + C - O_PATCH, hfc, cols=np.c_[np.ones((len(hpos), 3)), halpha], uvs=sky_uv(qxx / ASPECT, -qyy).reshape(-1, 2), mats=[M_SKY_SOFT])
+new_obj("hs_sky_patch", me, L_SKY, loc=tuple(O_PATCH), sound="sky")
+print("PATCH ribbons", n, "sources", len(QU))
 
 wind_objs = []
 
@@ -1228,6 +1293,9 @@ if "nopreview" not in ARGS:
     look((0, 0, 14), (-80, 100, 70), 14); set_flow(1.0); render("starry-night-world_8_looking-left.jpg", aspect=16 / 9)
     look((0, 0, 14), (100, 30, 80), 14); render("starry-night-world_10_looking-right.jpg", aspect=16 / 9)
     look((60, 40, 14), (30, 200, 110), 14); render("starry-night-world_11_walked-right.jpg", aspect=16 / 9)
+    for o_ in (hs_cypress, cyp_outline): o_.hide_render = True
+    look((0, 0, 14), (-40, 100, 45), 26); render("starry-night-world_12_sky-behind-tree.jpg", aspect=1.0)
+    for o_ in (hs_cypress, cyp_outline): o_.hide_render = False
     cam.location = tuple(C); cam.rotation_euler = (math.radians(90) + PITCH, 0, 0); cam_data.lens = 12.0 / TH
     if "video" in ARGS:
         fd = os.path.join(PREVIEWS, "sn_frames"); os.makedirs(fd, exist_ok=True)
