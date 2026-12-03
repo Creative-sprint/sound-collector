@@ -9,15 +9,16 @@ Nicole's feedback: the swirls and stars did not match the painting. The sky is n
 - `hs_sky` (material `m_sky`, opaque): the canvas projected onto the dome inside the painting's frame, untouched. Every star, the moon and both swirls are exactly where they are in the painting. `sky_edge` (`m_sky_soft`) feathers it out just beyond the frame.
 - `hs_sky_flow_0…5` (`m_sky_soft`, alpha `BLEND`, keep `depthWrite = false`): ribbons of the same paint lying along Van Gogh's brush strokes. At rest they sit on the paint they were cut from and cannot be seen. Morph targets `travel` and `thin`.
 - `hs_sky_gust_0…2`: wider ribbons, collapsed to nothing at rest. Morph target `gust`.
-- `hs_sky_wind_0…3` (`m_strokes`): loose strokes beyond the frame, out to about 115° either side, so a 180° look-around has sky. Nothing is behind the viewer worth seeing; limit the look to about 90° either side.
+- `hs_sky_surround_0…3` (`m_sky_soft`): the sky beyond the frame, right round the dome except a 24° gap directly behind the viewer. Long ribbons of real brushwork lifted from star-free parts of the canvas, colour-matched to where they sit, at four depths (828–928 m). Static. `sky_far` is the plain ground colour behind them. Please stop the look from turning far enough to show the gap behind (keep the view's edge within about 165° of straight ahead).
+- Depth: the flowing ribbons stand at 770–890 m, the gust ribbons at 720–750 m, the stars at about 660–700 m and the moon at 640 m, all lined up from `cam_main`. As the visitor walks they shift against the canvas at 912 m.
 - Stars and moon: `hs_stars_a…k`, `hs_moon` are the painted discs only. The ring meshes (`hs_stars_*_ring_*`, `hs_moon_ring_*`, `hs_sky_swirl_*`, `hs_sky_band_*`) are gone.
-- File: 11 MB, about 149k triangles, 49 meshes. Validator: 0 errors.
+- File: 12.9 MB. Validator: 0 errors.
 
 Clips that changed:
 
 | Clip | Length | Now |
 |---|---|---|
-| `flow` | 6 s loop (was 192 s) | Morph weights on `hs_sky_flow_*` and `hs_sky_wind_*`: paint slides along the brush strokes, each group at its own point in the cycle. Scale by crank rate as before; it reverses cleanly. `glb_post.py` is no longer used. |
+| `flow` | 6 s loop (was 192 s) | Morph weights on `hs_sky_flow_*`: paint slides along the brush strokes, each group at its own point in the cycle. Scale by crank rate as before; it reverses cleanly. `glb_post.py` is no longer used. |
 | `intro` | 6 s one-shot | Morph weights on `hs_sky_gust_*` only: streaming paint that settles into the still painting. |
 | `react_sky` / `tap_sky` | 4 s loop / 1.5 s | Morph weights on `hs_sky_gust_*` only, so they no longer clash with `flow`. `intro` and `react_sky` still share meshes: one at a time. |
 

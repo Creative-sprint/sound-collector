@@ -596,8 +596,8 @@ SW_ = 3072; SH_ = int(round(SW_ * sky_hi.shape[0] / HW))
 save(resize(np.dstack([sky_hi, _ones(sky_hi)]), SW_, SH_), os.path.join(TEXW, "sky_painted.png"))
 del sky_hi
 IMG_SKY = bpy.data.images.load(os.path.join(TEXW, "sky_painted.png"))
-M_SKY = material("m_sky", IMG_SKY, vcol=False)
-M_SKY_SOFT = material("m_sky_soft", IMG_SKY, alpha='BLEND')
+M_SKY = material("m_sky", IMG_SKY, vcol=False, mirror=True)
+M_SKY_SOFT = material("m_sky_soft", IMG_SKY, alpha='BLEND', mirror=True)
 def sky_uv(nu, nv): return np.stack([np.asarray(nu, float), 1 - np.asarray(nv, float) / SKY_V1], -1)
 R_PAINT, R_RIBBON, R_WIND = R_DOME + 12, R_DOME - 2, R_DOME + 18
 O_SOFT = C + Fv * 1300; O_RIBBON = C + Fv * 1150            # origins set the draw order of see-through meshes
@@ -607,28 +607,49 @@ def sky_out(nu, nv, src=None):
     nu = np.asarray(nu, float); nv = np.asarray(nv, float)
     nu_c = np.clip(nu, 0.01, 0.99); nv_c = np.minimum(np.clip(nv, 0.01, 1), hz(nu_c) - 0.05)
     out = np.maximum(np.abs(nu - nu_c) * ASPECT, np.abs(np.minimum(nv, 0)))
-    w = np.clip(out / 0.9, 0, 1)[..., None] * 0.7
+    w = np.clip(out / 0.9, 0, 1)[..., None] * 0.45
     return sample(plate_bb if src is None else src, nu_c, nv_c) * (1 - w) + SKY_MEAN * w
 _skym = (np.mgrid[0:IH, 0:IW][0] / IH) < 0.5
 SKY_MEAN = plate[_skym].reshape(-1, 3).mean(axis=0)
+# All round the visitor, beyond the frame: a ground of sky colour (covered below by ribbons of real paint).
+A_MAX = math.atan(TW); KX = 7 * TW / (math.pi - A_MAX); Q_MAX = math.atan(TH)
+def ext_map(d):
+    """Directions -> painting coords: exact inside the frame, carried on smoothly right round the dome."""
+    x = d @ Rv; y = d @ Uv; z = d @ Fv
+    tx = np.arctan2(x, z); ax = np.abs(tx)
+    f = np.where(ax <= A_MAX, np.tan(np.clip(tx, -A_MAX, A_MAX)), np.sign(tx) * (TW + (ax - A_MAX) * KX))
+    txc = np.clip(tx, -A_MAX, A_MAX); ty = np.arcsin(np.clip(y, -1, 1))
+    tq = np.arctan2(np.sin(ty), np.cos(ty) * np.cos(txc))
+    q = np.where(tq <= Q_MAX, np.tan(np.clip(tq, -1.2, Q_MAX)), TH + (tq - Q_MAX) * (1 + TH * TH))
+    return 0.5 + f / (2 * TW), 0.5 - q / (2 * TH)
+def inv_map(nu, nv):
+    f = (2 * np.asarray(nu, float) - 1) * TW; q = (1 - 2 * np.asarray(nv, float)) * TH
+    tx = np.where(np.abs(f) <= TW, np.arctan(f), np.sign(f) * (A_MAX + (np.abs(f) - TW) / KX))
+    tq = np.where(q <= TH, np.arctan(q), np.minimum(Q_MAX + (q - TH) / (1 + TH * TH), 1.52))
+    txc = np.clip(tx, -A_MAX, A_MAX)
+    ty = np.arctan2(np.sin(tq) * np.cos(txc), np.cos(tq))
+    x = np.cos(ty) * np.sin(tx); y = np.sin(ty); z = np.cos(ty) * np.cos(tx)
+    return x[..., None] * Rv + y[..., None] * Uv + z[..., None] * Fv
 N_AZ, N_EL = 144, 40
 az = np.linspace(-math.pi, math.pi, N_AZ + 1); el = np.radians(np.linspace(-16, 90, N_EL + 1))
 A, E = np.meshgrid(az, el)
 D = np.stack([np.sin(A) * np.cos(E), np.cos(A) * np.cos(E), np.sin(E)], -1).reshape(-1, 3)
-nu_, nv_ = dir_to_painting(D)
+nu_, nv_ = ext_map(D)
 base_col = sky_out(nu_, nv_) * 0.9
 faces = [[j * (N_AZ + 1) + i, j * (N_AZ + 1) + i + 1, (j + 1) * (N_AZ + 1) + i + 1, (j + 1) * (N_AZ + 1) + i] for j in range(N_EL) for i in range(N_AZ)]
-new_obj("sky_base", build_mesh("sky_base", D * (R_DOME + 40), faces, cols=np.c_[lin(base_col), np.ones(len(D))], mats=[M_SKYBASE]), L_SKY, loc=tuple(C))
+new_obj("sky_far", build_mesh("sky_far", D * (R_DOME + 40), faces, cols=np.c_[lin(base_col), np.ones(len(D))], mats=[M_SKYBASE]), L_SKY, loc=tuple(C))
 
 # the canvas on the dome: opaque inside the frame, feathering out beyond it
-MRG = 0.10
+MRG = 0.07
 nus = np.concatenate([np.linspace(-MRG / ASPECT, 0, 6)[:-1], np.linspace(0, 1, 97), np.linspace(1, 1 + MRG / ASPECT, 6)[1:]])
 nvs = np.concatenate([np.linspace(-MRG, 0, 6)[:-1], np.linspace(0, 0.79, 61)])
 GU, GV = np.meshgrid(nus, nvs)
 gp = ray(GU, GV).reshape(-1, 3) * R_PAINT
 outd = np.maximum(np.maximum(-GU, GU - 1) * ASPECT, -GV).ravel()
 ga = 1 - np.clip(outd / MRG, 0, 1); ga = ga * ga * (3 - 2 * ga)
-guv = sky_uv(GU, GV).reshape(-1, 2)
+_e = 0.007                                                  # fold just inside the edge, so the bare canvas border never shows
+_tu = np.where(GU < _e, 2 * _e - GU, np.where(GU > 1 - _e, 2 * (1 - _e) - GU, GU)); _tv = np.where(GV < _e, 2 * _e - GV, GV)
+guv = sky_uv(_tu, _tv).reshape(-1, 2)
 ncol = len(nus)
 fin, fout = [], []
 for j in range(len(nvs) - 1):
@@ -697,7 +718,7 @@ def ribbons(n_seeds, K, S, h, wr, R):
     strip_id = np.repeat(np.arange(n), (K + 1) * 4)
     return rest, trav, thin, sky_uv(ru, rv).reshape(-1, 2), alpha, f, strip_id, n
 
-def ribbon_objects(prefix, groups, rest, trav, thin, uv, alpha, f, strip_id, n, collapsed):
+def ribbon_objects(prefix, groups, rest, trav, thin, uv, alpha, f, strip_id, n, collapsed, radii):
     objs = []
     grp = rng.integers(0, groups, n)
     per = len(rest) // n; fper = len(f) // n
@@ -707,50 +728,78 @@ def ribbon_objects(prefix, groups, rest, trav, thin, uv, alpha, f, strip_id, n, 
         re = np.full(len(rest), -1); re[vi] = np.arange(len(vi))
         ff = re[f[(ids[:, None] * fper + np.arange(fper)[None, :]).ravel()]]
         shift = C - O_RIBBON
-        b = (thin if collapsed else rest)[vi] + shift
+        k_ = radii[g] / R_RIBBON
+        b = (thin if collapsed else rest)[vi] * k_ + shift
         me = build_mesh(f"{prefix}_{g}", b, ff, cols=np.c_[np.ones((len(vi), 3)), alpha[vi]], uvs=uv[vi], mats=[M_SKY_SOFT])
         o = new_obj(f"hs_{prefix}_{g}", me, L_SKY, loc=tuple(O_RIBBON), sound="sky")
         if collapsed:
-            add_key(o, "gust", trav[vi] - thin[vi])
+            add_key(o, "gust", (trav[vi] - thin[vi]) * k_)
         else:
-            add_key(o, "travel", trav[vi] - rest[vi]); add_key(o, "thin", thin[vi] - rest[vi])
+            add_key(o, "travel", (trav[vi] - rest[vi]) * k_); add_key(o, "thin", (thin[vi] - rest[vi]) * k_)
         objs.append(o)
     return objs
 
 FLOW_GROUPS = 6
-flow_objs = ribbon_objects("sky_flow", FLOW_GROUPS, *ribbons(1700, 14, 6, 0.008, (0.018, 0.028), R_RIBBON), collapsed=False)
-gust_objs = ribbon_objects("sky_gust", 3, *ribbons(420, 18, 9, 0.008, (0.026, 0.040), R_RIBBON - 6), collapsed=True)
+flow_objs = ribbon_objects("sky_flow", FLOW_GROUPS, *ribbons(1700, 14, 6, 0.008, (0.018, 0.028), R_RIBBON), collapsed=False, radii=[890, 866, 842, 818, 794, 770])
+gust_objs = ribbon_objects("sky_gust", 3, *ribbons(420, 18, 9, 0.008, (0.026, 0.040), R_RIBBON), collapsed=True, radii=[750, 735, 720])
 
-# wind beyond the frame: loose strokes that carry the same current round the visitor
-n = 9000
-az = np.radians(rng.uniform(-115, 115, n)); el = np.arcsin(rng.uniform(math.sin(math.radians(-9)), math.sin(math.radians(82)), n))
+# The sky beyond the frame: long ribbons of Van Gogh's own brushwork. Each is real paint lifted from a
+# star-free run of strokes in the canvas, chosen to match the colour the sky has at that place, laid
+# along a slow current and feathered into its neighbours. They stand at four depths.
+KS, HS = 8, 0.045
+su = rng.uniform(0.02, 0.98, 6000); sv = rng.uniform(0.02, 0.74, 6000)
+SU, SV = trace(su, sv, KS // 2, KS - KS // 2, HS)
+ok = ((SU > 0.01) & (SU < 0.99) & (SV > 0.01) & (SV < hz(np.clip(SU, 0, 1)) - 0.03) & (sample(hole, SU, SV) < 0.2)).all(axis=1)
+for su_, sv_, rad_ in [(cu(q_[1]), cv(q_[2]), q_[3] * ASPECT) for q_ in STARS] + [(cu(MOON[0]), cv(MOON[1]), MOON[2] * ASPECT * 0.85)]:
+    ok &= (np.hypot((SU - su_) * ASPECT, SV - sv_) > rad_ * 1.2).all(axis=1)
+SU, SV = SU[ok], SV[ok]
+plate_b4 = blur(plate, 4)
+src_col = sample(plate_b4, SU, SV).mean(axis=1)
+n = 3000
+az = np.radians(rng.uniform(-168, 168, n)); el = np.arcsin(rng.uniform(math.sin(math.radians(-9)), math.sin(math.radians(86)), n))
 Dd = np.stack([np.sin(az) * np.cos(el), np.cos(az) * np.cos(el), np.sin(el)], 1)
-z_ = Dd @ Fv
-nu_g = 0.5 + (Dd @ Rv) / (np.maximum(z_, 1e-3) * 2 * TW); nv_g = 0.5 - (Dd @ Uv) / (np.maximum(z_, 1e-3) * 2 * TH)
-inside = (z_ > 0.2) & (nu_g > -0.03) & (nu_g < 1.03) & (nv_g > -0.03) & (nv_g < 1.0)
-az, el, Dd = az[~inside], el[~inside], Dd[~inside]; n = len(az)
-nu_p, nv_p = dir_to_painting(Dd)
-fx, fy = sky_dir(nu_p, nv_p); ang = np.arctan2(fy, fx); ang = np.where(ang > math.pi / 2, ang - math.pi, np.where(ang < -math.pi / 2, ang + math.pi, ang))
-out_ = np.maximum(np.maximum(-nu_p, nu_p - 1) * ASPECT, np.maximum(-nv_p, 0)); wn = np.clip(1 - out_ / 0.3, 0, 1)
-tilt = 0.8 * ang * wn + (0.28 * np.sin(3 * az + el * 6)) * (1 - wn) + rng.normal(0, 0.10, n)
-east = np.stack([np.cos(az), -np.sin(az), np.zeros(n)], 1); north = np.cross(Dd, east)
-T = east * np.cos(tilt)[:, None] + north * np.sin(tilt)[:, None]
-P = Dd * (R_WIND + rng.uniform(-5, 5, n))[:, None]
-Ls = R_DOME * np.radians(rng.uniform(2.8, 4.8, n)); Ws = R_DOME * np.radians(rng.uniform(0.85, 1.35, n))
-plate_b4 = blur(plate, 5)
-jit = rng.uniform(0.93, 1.07, (n, 1))
-ca = np.clip(sky_out(*dir_to_painting(norm(P - T * (Ls / 2)[:, None])), plate_b4) * jit * 1.12, 0, 1)
-cb = np.clip(sky_out(*dir_to_painting(norm(P + T * (Ls / 2)[:, None])), plate_b4) * jit * 1.12, 0, 1)
+gu, gv = ext_map(Dd)
+keep = ~((gu > 0.05) & (gu < 0.95) & (gv > 0.06) & (gv < 1.0))
+gu, gv = gu[keep], gv[keep]; n = len(gu)
+def cur(x, y): return 0.45 * np.sin(1.1 * x + 0.8 * np.sin(1.7 * y)) + 0.30 * np.sin(2.1 * y + 0.6 * x)
+def gtrace(sign):
+    x, y = gu * ASPECT, -gv; out = []
+    for _ in range(KS // 2):
+        a_ = cur(x, y); x = x + sign * np.cos(a_) * HS; y = y + sign * np.sin(a_) * HS; out.append((x, y))
+    return out
+gb = gtrace(-1)[::-1]; gf = gtrace(1)
+GX = np.stack([p_[0] for p_ in gb] + [gu * ASPECT] + [p_[0] for p_ in gf], 1); GY = np.stack([p_[1] for p_ in gb] + [-gv] + [p_[1] for p_ in gf], 1)
+target = sky_out(gu, gv)
+cand = rng.integers(0, len(SU), (n, 80))
+pick = cand[np.arange(n), np.argmin(((src_col[cand] - target[:, None, :]) ** 2).sum(axis=2) + rng.uniform(0, 0.004, (n, 80)), axis=1)]
+PU, PV = SU[pick], SV[pick]
+def nrm2(x, y):
+    tx = np.gradient(x, axis=1); ty = np.gradient(y, axis=1); tl = np.hypot(tx, ty) + 1e-9
+    return -ty / tl, tx / tl
+gnx, gny = nrm2(GX, GY); snx, sny = nrm2(PU * ASPECT, -PV)
+w = rng.uniform(0.12, 0.18, n)[:, None, None]
+offs = np.array([-0.5, -0.18, 0.18, 0.5])[None, None, :]; aj = np.array([0.0, 1.0, 1.0, 0.0])
+flip = np.where(rng.uniform(0, 1, n) < 0.5, -1.0, 1.0)[:, None, None]
+gxx = GX[:, :, None] + gnx[:, :, None] * offs * w; gyy = GY[:, :, None] + gny[:, :, None] * offs * w
+sxx = PU[:, :, None] * ASPECT + snx[:, :, None] * offs * w * flip; syy = -PV[:, :, None] + sny[:, :, None] * offs * w * flip
+gdir = inv_map(gxx / ASPECT, -gyy).reshape(-1, 3)
+suv = sky_uv(sxx / ASPECT, -syy).reshape(-1, 2)
+kk = np.arange(KS + 1); ak = np.clip(np.minimum(kk, KS - kk) / 2.0, 0, 1); ak = ak * ak * (3 - 2 * ak)
+salpha = np.broadcast_to(ak[None, :, None] * aj[None, None, :], (n, KS + 1, 4)).reshape(-1)
+base = (np.arange(n) * (KS + 1) * 4)[:, None, None] + (kk[:-1] * 4)[None, :, None] + np.arange(3)[None, None, :]
+sf = np.stack([base, base + 4, base + 5, base + 1], -1).reshape(-1, 4)
+O_SURR = C + Fv * 1450
+sg = rng.integers(0, 4, n); per = (KS + 1) * 4; fper = KS * 3
+for g, Rg in enumerate([928, 896, 862, 828]):
+    ids = np.where(sg == g)[0]
+    vi = (ids[:, None] * per + np.arange(per)[None, :]).ravel()
+    re = np.full(len(gdir), -1); re[vi] = np.arange(len(vi))
+    ff = re[sf[(ids[:, None] * fper + np.arange(fper)[None, :]).ravel()]]
+    me = build_mesh(f"sky_surround_{g}", gdir[vi] * Rg + C - O_SURR, ff, cols=np.c_[np.ones((len(vi), 3)), salpha[vi]], uvs=suv[vi], mats=[M_SKY_SOFT])
+    new_obj(f"hs_sky_surround_{g}", me, L_SKY, loc=tuple(O_SURR), sound="sky")
+print("SURROUND ribbons", n, "sources", len(SU))
+
 wind_objs = []
-wg = rng.integers(0, 4, n)
-for g in range(4):
-    m_ = wg == g
-    v, f, uv, c, cen = stroke_quads(P[m_], T[m_], -Dd[m_], Ls[m_], Ws[m_], ca[m_], cb[m_])
-    o = new_obj(f"hs_sky_wind_{g}", build_mesh(f"sky_wind_{g}", v, f, cols=c, uvs=uv, mats=[M_STROKE]), L_SKY, loc=tuple(C), sound="sky")
-    Tn = np.repeat(norm(T[m_]), 4, axis=0); Bn = norm(np.cross(np.repeat(-Dd[m_], 4, axis=0), Tn))
-    add_key(o, "travel", Tn * (R_DOME * math.radians(2.2)))
-    add_key(o, "thin", -Bn * ((v - cen) * Bn).sum(axis=1, keepdims=True))
-    wind_objs.append(o)
 
 # the stars and the moon: the painted discs, lifted a little so they can swell with the music
 def dome_frame(nu, nv, radius):
@@ -765,7 +814,7 @@ feats = [("stars", suf, cu(u), cv(v), rad * ASPECT, i) for i, (suf, u, v, rad) i
 feats.append(("moon", "", cu(MOON[0]), cv(MOON[1]), MOON[2] * ASPECT, 11))
 star_rigs = []
 for di, (kind, nm, nu, nv, core, cell_) in enumerate(feats):
-    M, s = dome_frame(nu, nv, R_DOME - 14 - di * 1.6)
+    M, s = dome_frame(nu, nv, (640 if kind == "moon" else 700 - di * 4))
     label = kind + (("_" + nm) if nm else "")
     vroot = new_obj("vortex_" + label, parent=L_SKY, matrix=Matrix(M.tolist()))
     r_react = new_obj("rig_react_" + label, parent=vroot)
@@ -1177,6 +1226,8 @@ if "nopreview" not in ARGS:
     set_flow(2.0); render("starry-night-world_6_sky-flowing.jpg")
     set_flow(4.0, 1.0); render("starry-night-world_7_sky-reacting.jpg")
     look((0, 0, 14), (-80, 100, 70), 14); set_flow(1.0); render("starry-night-world_8_looking-left.jpg", aspect=16 / 9)
+    look((0, 0, 14), (100, 30, 80), 14); render("starry-night-world_10_looking-right.jpg", aspect=16 / 9)
+    look((60, 40, 14), (30, 200, 110), 14); render("starry-night-world_11_walked-right.jpg", aspect=16 / 9)
     cam.location = tuple(C); cam.rotation_euler = (math.radians(90) + PITCH, 0, 0); cam_data.lens = 12.0 / TH
     if "video" in ARGS:
         fd = os.path.join(PREVIEWS, "sn_frames"); os.makedirs(fd, exist_ok=True)

@@ -19,7 +19,7 @@ export class MomaStage {
   constructor(container, { onTap }) {
     this.container = container;
     this.onTap = onTap;
-    this.zoom = { sound: null, want: 0, now: 0, sent: -1 };
+    this.zoom = { sound: null, want: 0, now: 0, sent: 0 };
     this.corners = null;   // where the canvas's four corners are on screen
     this.glows = [];
   }
@@ -66,6 +66,11 @@ export class MomaStage {
           if (d < best) { best = d; found = sound; }
         }
       }
+      // A click off the model altogether: turn it back to face the visitor, as it first appeared.
+      if (!info?.position3D && this.home) {
+        this.api.setCameraLookAt(this.home.position, this.home.target, 0.8);
+        this.zoom.sent = this.zoom.want > 0 ? -1 : 0;
+      }
       this.onTap?.(found, {});
     }, { pick: 'fast' });
     // A dot on the canvas for each thing.
@@ -91,13 +96,15 @@ export class MomaStage {
     if (!this.api) return;
     const z = this.zoom, t = performance.now() / 1000;
     z.now += (z.want - z.now) * Math.min(1, dt * 3.2);
-    // Stepping towards something: look at it, and come a little closer.
-    if (this.home && this.spots[z.sound] && Math.abs(z.now - z.sent) > 0.004) {
-      z.sent = z.now;
-      const k = z.now * z.now * (3 - 2 * z.now), [u, v] = this.spots[z.sound], p = at(u, v);
+    // Stepping towards something: look at it, and come a little closer. The viewer is asked once for each
+    // change and makes the move itself; it ignores clicks while it is being steered, so it is not steered every frame.
+    if (this.home && this.spots[z.sound] && z.want !== z.sent) {
+      const far = Math.abs(z.want - (z.sent < 0 ? 0 : z.sent));
+      z.sent = z.want;
+      const k = z.want * z.want * (3 - 2 * z.want), [u, v] = this.spots[z.sound], p = at(u, v);
       const target = mix(this.home.target, p, k);
       const back = this.home.position.map((x, i) => x - this.home.target[i]);
-      this.api.setCameraLookAt(target.map((x, i) => x + back[i] * (1 - 0.24 * k)), target, 0.12);
+      this.api.setCameraLookAt(target.map((x, i) => x + back[i] * (1 - 0.24 * k)), target, 0.25 + 0.65 * far);
     }
     // Keep the sheet of light pinned to the canvas, whichever way the model is turned.
     const corners = [[0, 0], [1, 0], [0, 1], [1, 1]], seen = [];
