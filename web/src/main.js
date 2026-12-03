@@ -93,7 +93,7 @@ const WORKS = {
     reach: { flute: 0.05, lions: 0.075, elephant: 0.05, birds: 0.055, lotus: 0.05, moon: 0.045, dreamer: 0.085 },
     crank: 'flute',
     // MoMA has no 3D model of The Dream. This one was made in Blender from the photograph, in the manner of MoMA's Starry Night.
-    views: [{ kind: 'canvas', label: '3D canvas' }],
+    views: [{ kind: 'canvas', label: '3D model' }],
     canvas: ['/visuals/build/the-dream-canvas/the-dream.glb'],
     voices: {
       flute: [
@@ -431,11 +431,16 @@ async function setView(view) {
   showStage();
   if (view === 'moma') { await fetchMoma(set); showStage(); }
 }
-$('#views').addEventListener('click', (ev) => { if (ev.target.dataset.view) setView(ev.target.dataset.view); });
-// The switch between a painting's 3D pictures. A painting with one picture has no switch.
+$('#views').addEventListener('click', (ev) => {
+  const b = ev.target.closest('button');
+  if (!b) return;
+  if (b.dataset.view) setView(b.dataset.view); else if ('scan' in b.dataset) toScan();
+});
+// The pills at the top right: one for each of the painting's 3D pictures, then one that goes to the scanner.
+const SCAN_ICON = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8V6a2 2 0 012-2h2M16 4h2a2 2 0 012 2v2M20 16v2a2 2 0 01-2 2h-2M8 20H6a2 2 0 01-2-2v-2"/><circle cx="12" cy="12" r="3.2"/></svg>';
 function renderViews() {
-  $('#views').hidden = work.views.length < 2;
-  $('#views').innerHTML = work.views.map((v) => `<button data-view="${v.kind}" class="${v.kind === state.view ? 'on' : ''}">${esc(v.label)}</button>`).join('');
+  $('#views').innerHTML = work.views.map((v) => `<button data-view="${v.kind}" class="${v.kind === state.view ? 'on' : ''}">${esc(v.label)}</button>`).join('')
+    + `<button data-scan title="Scan another painting">${SCAN_ICON}<span>Scan</span></button>`;
 }
 // Which picture is on screen: the one wanted; while MoMA's model is on its way, the first one; failing those, the flat painting.
 function kindShown() {
@@ -567,7 +572,9 @@ function toGallery() {
   gallery.show();
 }
 $('#togallery').addEventListener('click', toGallery);
-$('#toscan').addEventListener('click', () => {
+// Back to the scanner, from the gallery or from inside a painting.
+function toScan() {
+  if (state.phase === 'in') { stepBack(); hearAll(); coach(''); hint(''); }
   state.phase = 'scan';
   gallery.hide();
   document.body.classList.remove('browsing');
@@ -575,7 +582,8 @@ $('#toscan').addEventListener('click', () => {
   $('#scanner').classList.remove('gone', 'shot');
   says('');
   openCamera();
-});
+}
+$('#toscan').addEventListener('click', toScan);
 
 // ---------- the scanner: the landing page ----------
 
@@ -671,4 +679,4 @@ requestAnimationFrame(frame);
 openCamera();
 
 // For checking from the browser console.
-window.sc = { engine, player, scape, state, sets, gallery, crank, setFocus, openWork, toGallery, scan, shrink, get work() { return work; }, get stages() { return set?.stages ?? {}; } };
+window.sc = { engine, player, scape, state, sets, gallery, crank, setFocus, openWork, toGallery, toScan, scan, shrink, get work() { return work; }, get stages() { return set?.stages ?? {}; } };
