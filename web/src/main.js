@@ -308,8 +308,14 @@ function showStage() {
 
 async function buildStages() {
   const opts = {
-    // Only things with a hotspot can be visited, and only one at a time: step back before choosing another.
-    onTap: (sound) => { const e = sound.split('.')[1]; if (state.tab === 'soundscape' && HOT.includes(e) && !(state.focus.amount > 0.02 && state.focus.element !== e)) setFocus(e, 1); },
+    // Only things with a hotspot can be visited, and only one at a time.
+    // While one thing is being visited, a click anywhere else goes back to the whole painting.
+    onTap: (sound) => {
+      const e = sound?.split('.')[1] ?? null;
+      if (state.tab !== 'soundscape') return;
+      if (state.focus.amount > 0.02) { if (e !== state.focus.element) stepBack(); }
+      else if (HOT.includes(e)) setFocus(e, 1);
+    },
     onHover: (sound) => { const e = sound?.split('.')[1]; state.hover = HOT.includes(e) ? e : null; hint(state.hover && state.focus.amount < 0.02 ? SOUNDS[sound].label : ''); },
     onWheel: (dy) => crank(-dy * 0.0016),
   };

@@ -7,6 +7,8 @@ export class FlatStage {
     this.container = container;
     this.onTap = onTap;
     this.onHover = onHover;
+    // A click on the painting that is not on one of its spots.
+    container.addEventListener('click', (e) => { if (this.frame && !e.target.closest('.spot')) onTap?.(null, {}); });
     container.addEventListener('wheel', (e) => { if (this.frame && onWheel) { e.preventDefault(); onWheel(e.deltaY); } }, { passive: false });
     this.zoom = { sound: null, want: 0, now: 0 };
     this.rare = rare;

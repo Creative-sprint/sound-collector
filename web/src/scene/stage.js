@@ -386,6 +386,7 @@ export class Stage {
     this.locate(e);
     const hit = this.pick();
     if (hit) this.onTap?.(hit.object.userData.sound, { object: hit.object, name: hit.object.name });
+    else this.onTap?.(null, {}); // a click on nothing in particular
   }
 
   goHome() {
