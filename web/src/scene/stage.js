@@ -51,6 +51,7 @@ export class Stage {
     this.hovered = null;
     this.awake = 0;
     this.busySky = false;      // the intro is playing, so the sky must not react yet
+    this.motion = { want: 1, now: 1 }; // the sky's own movement in the wind (the flow clip): 1 on, 0 held still
 
     const el = this.renderer.domElement;
     el.tabIndex = 0;
@@ -291,6 +292,10 @@ export class Stage {
 
   // Step towards a sound's hotspot: amount 0 is where you were, 1 is close up.
   focus(sound, amount) { this.zoom.sound = sound ?? this.zoom.sound; this.zoom.want = Math.max(0, Math.min(1, amount)); }
+
+  // Let the sky move in the wind, or hold it still. It eases between the two;
+  // held still, the sky is the painting exactly as it was painted.
+  setMotion(on, atOnce = false) { this.motion.want = on ? 1 : 0; if (atOnce) this.motion.now = this.motion.want; }
 
   // Play the scene's opening once (the sky assembling from flecks of paint).
   enter() {
@@ -577,7 +582,13 @@ export class Stage {
         r.action.setEffectiveWeight(r.weight);
         r.action.timeScale = rate;
       });
-      if (this.flow) this.flow.timeScale = rate;
+      if (this.flow) {
+        const m = this.motion;
+        m.now += (m.want - m.now) * Math.min(1, dt * 2.2);
+        if (Math.abs(m.want - m.now) < 0.002) m.now = m.want;
+        this.flow.setEffectiveWeight(m.now);   // at 0 the mixer puts every stroke back where it was painted
+        this.flow.timeScale = rate;
+      }
       this.mixer.update(dt);
     }
     const t = performance.now() / 1000;

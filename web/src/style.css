@@ -54,6 +54,17 @@ body.scanning header, body.scanning #panel, body.scanning #coach { opacity: 0; p
 #coach { position: absolute; left: 50%; bottom: max(1.4rem, env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 5; margin: 0; padding: 0.5em 1.3em; border-radius: 999px; background: rgba(10, 14, 30, 0.45); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); font-size: 0.95rem; white-space: nowrap; pointer-events: none; opacity: 0; transition: opacity 0.6s; }
 #coach.on { opacity: 1; }
 
+/* The switch for the sky's movement in the wind: bottom left, out of the way. */
+#wind { position: absolute; left: max(1.6rem, env(safe-area-inset-left)); bottom: max(1.4rem, env(safe-area-inset-bottom)); z-index: 6; display: flex; align-items: center; gap: 0.6em; padding: 0.42em 1em 0.42em 0.5em; border-radius: 999px; background: var(--glass); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); font-size: 0.84rem; color: rgba(255, 255, 255, 0.78); white-space: nowrap; transition: opacity 0.8s, color 0.2s; }
+#wind i { position: relative; width: 2.1em; height: 1.2em; border-radius: 999px; background: rgba(255, 255, 255, 0.22); transition: background 0.2s; }
+#wind i::after { content: ''; position: absolute; top: 0.15em; left: 0.15em; width: 0.9em; height: 0.9em; border-radius: 50%; background: #fff; transition: transform 0.2s; }
+#wind.on { color: #fff; }
+#wind.on i { background: rgba(255, 255, 255, 0.7); }
+#wind.on i::after { transform: translateX(0.9em); background: #1d2b52; }
+#wind:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+body.scanning #wind { opacity: 0; pointer-events: none; }
+body.view-moma #wind, body.no-world #wind { display: none; }
+
 /* ---------- the glass panels ---------- */
 #panel, #collection { position: absolute; z-index: 6; top: 5.2rem; right: max(1.6rem, env(safe-area-inset-right)); border-radius: 22px; background: var(--glass); backdrop-filter: blur(22px) saturate(1.2); -webkit-backdrop-filter: blur(22px) saturate(1.2); box-shadow: 0 10px 40px rgba(0, 0, 0, 0.25); opacity: 0; transform: translateX(18px); pointer-events: none; transition: opacity 0.5s, transform 0.5s; display: flex; flex-direction: column; }
 #panel.on, #collection.on { opacity: 1; transform: none; pointer-events: auto; }

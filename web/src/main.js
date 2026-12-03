@@ -92,6 +92,7 @@ const state = {
   song: 'mine',                   // what is playing: 'mine' or a collection entry's id
   songs: [],
   hover: null,
+  wind: load('sc.wind', true),    // the sky moving in the wind: on, or held still
 };
 for (const e of ELEMENTS) state.mix[e] = { pick: 0, gain: 0.8, ...state.mix[e] };
 
@@ -336,7 +337,18 @@ function showStage() {
   document.querySelectorAll('.stagebox').forEach((b) => b.classList.toggle('active', b.dataset.kind === kind));
   // Sketchfab's viewer shows the model's title and the museum's name at the top left, where our own name sits.
   document.body.classList.toggle('view-moma', kind === 'moma');
+  document.body.classList.toggle('no-world', kind !== 'world'); // the sky-movement switch belongs to the 3D world only
 }
+
+// The switch for the sky's movement in the wind. Off, the sky is the still painting.
+function setWind(on, atOnce = false) {
+  state.wind = on;
+  save('sc.wind', on);
+  $('#wind').classList.toggle('on', on);
+  $('#wind').setAttribute('aria-checked', String(on));
+  stages.world?.setMotion(on, atOnce);
+}
+$('#wind').addEventListener('click', () => setWind(!state.wind));
 
 // While one thing is being visited, a click anywhere else goes back to the whole painting.
 function onTap(sound) {
@@ -366,6 +378,7 @@ async function buildStages() {
   if (await world.load(ART.scene)) {
         world.placeDots(Object.fromEntries(HOT.map((e) => [id(e), DOTS[e]])), { [id('sky')]: /^hs_sky_swirl_a/, [id('stars')]: 'anchor', [id('moon')]: /^hs_moon$/ });
     stages.world = world;
+    setWind(state.wind, true);
   } else {
     world.renderer.domElement.parentElement.remove();
     world.renderer.dispose();
