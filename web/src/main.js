@@ -30,39 +30,44 @@ const id = (element) => `starry-night.${element}`;
 const DOTS = { sky: [0.5, 0.37], cypress: [0.21, 0.71], stars: [0.345, 0.525], moon: [0.87, 0.165], steeple: [0.568, 0.8] };
 const HOT = Object.keys(DOTS);
 
-// The three sounds on offer for each thing. `v` is its number in the catalog's
+// The three sounds on offer for each thing. `draw` is the moving picture beside it,
+// from the animation legend: wave (wind and the like: a sine wave whose height follows
+// loudness), line (a hum: a line whose thickness follows loudness), dots (bells and
+// chimes: dots that appear and fade with each ding), rings (water and the like:
+// pulsing rings; nothing in this painting is water, so it is unused here).
+// `v` is its number in the catalog's
 // shortlist, which is also the number of the matching recording in the symphony.
 // The first listed is the default.
 const VOICES = {
   sky: [
-    { v: 0, name: 'Spiral wind', about: 'wind curling through the sky in long, hollow loops' },
-    { v: 1, name: 'Rolling gale', about: 'a low wind rolling in over the hills' },
-    { v: 2, name: 'Whistling gusts', about: 'high, thin gusts whistling past' },
+    { v: 0, name: 'Spiral wind', draw: 'wave', about: 'wind curling through the sky in long, hollow loops' },
+    { v: 1, name: 'Rolling gale', draw: 'wave', about: 'a low wind rolling in over the hills' },
+    { v: 2, name: 'Whistling gusts', draw: 'wave', about: 'high, thin gusts whistling past' },
   ],
   cypress: [
-    { v: 0, name: 'Creaking branches', about: 'branches creaking and rustling in the dark' },
-    { v: 1, name: 'Dry needles', about: 'fine needles hissing in the wind' },
-    { v: 2, name: 'Trunk groans', about: 'the deep groan of an old trunk leaning' },
+    { v: 0, name: 'Creaking branches', draw: 'wave', about: 'branches creaking and rustling in the dark' },
+    { v: 1, name: 'Dry needles', draw: 'wave', about: 'fine needles hissing in the wind' },
+    { v: 2, name: 'Trunk groans', draw: 'line', about: 'the deep groan of an old trunk leaning' },
   ],
   stars: [
-    { v: 1, name: 'Music box', about: 'a music-box tine picking out the tune' },
-    { v: 0, name: 'Shimmer chime', about: 'a high chime shimmering, one note for each star' },
-    { v: 2, name: 'Soft bell', about: 'a small, round bell' },
+    { v: 1, name: 'Music box', draw: 'dots', about: 'a music-box tine picking out the tune' },
+    { v: 0, name: 'Shimmer chime', draw: 'dots', about: 'a high chime shimmering, one note for each star' },
+    { v: 2, name: 'Soft bell', draw: 'dots', about: 'a small, round bell' },
   ],
   moon: [
-    { v: 0, name: 'Glowing hum', about: 'a low, warm hum under everything' },
-    { v: 1, name: 'Far choir', about: 'voices held a long way off' },
-    { v: 2, name: 'Organ note', about: 'a deep organ pipe, barely moving' },
+    { v: 0, name: 'Glowing hum', draw: 'line', about: 'a low, warm hum under everything' },
+    { v: 1, name: 'Far choir', draw: 'line', about: 'voices held a long way off' },
+    { v: 2, name: 'Organ note', draw: 'line', about: 'a deep organ pipe, barely moving' },
   ],
   steeple: [
-    { v: 0, name: 'Distant bell', about: 'one bell tolling across the valley' },
-    { v: 1, name: 'Chapel bell', about: 'a small, bright chapel bell' },
-    { v: 2, name: 'Great bell', about: 'a great low bell, slow to fade' },
+    { v: 0, name: 'Distant bell', draw: 'dots', about: 'one bell tolling across the valley' },
+    { v: 1, name: 'Chapel bell', draw: 'dots', about: 'a small, bright chapel bell' },
+    { v: 2, name: 'Great bell', draw: 'dots', about: 'a great low bell, slow to fade' },
   ],
   village: [
-    { v: 0, name: 'Far-off dog', about: 'a dog barking somewhere in the dark village' },
-    { v: 1, name: 'Howling hound', about: "a hound's long howl" },
-    { v: 2, name: 'Two yaps', about: 'a small dog, two quick yaps' },
+    { v: 0, name: 'Far-off dog', draw: 'dots', about: 'a dog barking somewhere in the dark village' },
+    { v: 1, name: 'Howling hound', draw: 'wave', about: "a hound's long howl" },
+    { v: 2, name: 'Two yaps', draw: 'dots', about: 'a small dog, two quick yaps' },
   ],
 };
 const ELEMENTS = Object.keys(VOICES);
@@ -151,24 +156,27 @@ function hearAll() {
 }
 function stepBack() { if (state.focus.element) setFocus(state.focus.element, 0); }
 
-// ---------- the panel for one sound ----------
+// ---------- the panel for one thing: its three sounds, pause and volume ----------
 
 function renderPanel() {
   const e = state.alone;
   if (!e) return;
-  const voice = voiceOf(e), slider = $('#volume input');
-  $('#vname').textContent = voice.name;
-  $('#vdesc').textContent = `[${voice.about}]`;
-  $('#vcount').innerHTML = VOICES[e].map((_, i) => `<i class="${i === state.mix[e].pick ? 'on' : ''}"></i>`).join('');
-  $('#vback').textContent = `${SOUNDS[id(e)].label} · turn the crank back to hear everything`;
+  const slider = $('#volume input');
+  $('#options').innerHTML = VOICES[e].map((voice, i) => `
+    <button class="opt ${i === state.mix[e].pick ? 'on' : ''}" data-pick="${i}">
+      <span><b>${esc(voice.name)}</b><em>[${esc(voice.about)}]</em></span>
+      <canvas class="viz" data-draw="${voice.draw}" width="104" height="72"></canvas>
+    </button>`).join('');
   $('#pause').classList.toggle('paused', state.paused);
   slider.value = state.mix[e].gain;
   slider.style.setProperty('--fill', `${state.mix[e].gain * 100}%`);
+  drawPictures(0, 0);
 }
-$('#voice').addEventListener('click', (ev) => {
-  const step = Number(ev.target.closest('[data-step]')?.dataset.step), e = state.alone;
-  if (!step || !e) return;
-  state.mix[e].pick = (state.mix[e].pick + step + VOICES[e].length) % VOICES[e].length;
+$('#options').addEventListener('click', (ev) => {
+  const pick = ev.target.closest('[data-pick]')?.dataset.pick, e = state.alone;
+  if (pick === undefined || !e) return;
+  state.mix[e].pick = Number(pick);
+  if (state.paused) { state.paused = false; scape.start(); }
   mixChanged();
   renderPanel();
 });
@@ -183,7 +191,62 @@ $('#pause').addEventListener('click', () => {
   if (state.alone) { if (state.paused) scape.stop(); else scape.start(); }
   $('#pause').classList.toggle('paused', state.paused);
 });
-$('#vback').addEventListener('click', stepBack);
+
+// The moving picture beside each sound. The chosen sound's picture follows its
+// loudness (level, 0 to 1); the others rest.
+const pulse = { was: 0, at: -9, which: 0, dots: [0, 0, 0, 0] };
+function drawPictures(level, dt) {
+  const now = performance.now() / 1000;
+  // A ding: the loudness jumps.
+  if (level - pulse.was > 0.05 && now - pulse.at > 0.12) {
+    pulse.at = now;
+    pulse.which = (pulse.which + 1 + Math.floor(Math.random() * 2)) % 4;
+    pulse.dots[pulse.which] = 1;
+  }
+  pulse.was += (level - pulse.was) * 0.5;
+  pulse.dots = pulse.dots.map((d) => d * Math.exp(-dt * 2.6));
+  document.querySelectorAll('#options .opt').forEach((opt) => {
+    const c = opt.querySelector('canvas'), g = c.getContext('2d'), w = c.width, h = c.height, live = opt.classList.contains('on');
+    const loud = live ? Math.min(1, level * 1.6) : 0;
+    g.clearRect(0, 0, w, h);
+    g.strokeStyle = g.fillStyle = '#fff';
+    g.lineCap = 'round';
+    const draw = c.dataset.draw;
+    if (draw === 'wave') {
+      // A sine wave: taller when louder, drifting along while it sounds.
+      const tall = 9 + loud * 20, drift = live ? now * 5 : 0;
+      g.lineWidth = 5;
+      g.beginPath();
+      for (let x = 14; x <= w - 14; x += 2) {
+        const y = h / 2 + Math.sin(((x - 14) / (w - 28)) * Math.PI * 2 - drift) * tall;
+        if (x === 14) g.moveTo(x, y); else g.lineTo(x, y);
+      }
+      g.stroke();
+    } else if (draw === 'line') {
+      // A level line: thicker when louder.
+      g.lineWidth = 5 + loud * 26;
+      g.beginPath(); g.moveTo(18, h / 2); g.lineTo(w - 18, h / 2); g.stroke();
+    } else if (draw === 'dots') {
+      // Dots that appear with each ding and fade.
+      [[30, 24, 5], [56, 16, 5], [44, 46, 6], [74, 38, 11]].forEach(([x, y, r], i) => {
+        const lit = live ? pulse.dots[i] : 1;
+        g.globalAlpha = live ? 0.22 + 0.78 * lit : 0.9;
+        g.beginPath(); g.arc(x, y, r * (live ? 0.85 + 0.35 * lit : 1), 0, Math.PI * 2); g.fill();
+      });
+      g.globalAlpha = 1;
+    } else {
+      // Rings spreading from a point, one with each pulse.
+      const age = now - pulse.at, spread = live ? Math.min(1, age / 0.9) : 0.55;
+      g.beginPath(); g.arc(w / 2, h / 2, 6, 0, Math.PI * 2); g.fill();
+      for (const k of [1, 0.6]) {
+        g.globalAlpha = live ? Math.max(0.15, 1 - spread) * k : 0.45 * k;
+        g.lineWidth = 7;
+        g.beginPath(); g.arc(w / 2, h / 2, 10 + spread * 18 * (2 - k), 0, Math.PI * 2); g.stroke();
+      }
+      g.globalAlpha = 1;
+    }
+  });
+}
 
 // ---------- the collection: what other visitors made ----------
 
@@ -391,7 +454,7 @@ function frame(now) {
   scape.tick();
   const levels = engine.ready ? { ...player.levels(), ...engine.levels() } : {};
   if (state.phase === 'in') stage()?.update(dt, levels, Math.abs(player.rate) > 0.04 ? player.rate : 1, true);
-  if (state.alone) $('#panel').style.setProperty('--level', Math.min(1, (levels[id(state.alone)] ?? 0) * 1.5).toFixed(3));
+  if (state.alone) drawPictures(levels[id(state.alone)] ?? 0, dt);
   if (state.tab === 'collection') $('#collection').style.setProperty('--level', Math.min(1, Math.max(0, ...Object.values(levels)) * 1.3).toFixed(3));
   requestAnimationFrame(frame);
 }
