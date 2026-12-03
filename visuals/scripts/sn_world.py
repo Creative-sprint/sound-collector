@@ -456,6 +456,7 @@ L_VILLAGE = new_obj("layer_1_village", parent=root)
 L_FRONT = new_obj("layer_0_front", parent=root)
 bpy.context.view_layer.update()
 
+_before_sky = set(bpy.data.objects.keys())
 # ------------------------------------------------------------------ sky
 R_DOME = 900.0
 sky_meshes = []      # (object, world centres of each vertex's stroke, delay)
@@ -576,6 +577,206 @@ for depth_i, fi in enumerate(order):
         V = [[-hr, -hr, 3.6], [hr, -hr, 3.6], [hr, hr, 3.6], [-hr, hr, 3.6]]
         new_obj("hs_" + label, build_mesh("core_" + label, V, [[0, 1, 2, 3]], cols=np.ones((4, 4)), uvs=[[u0, v0], [u1, v0], [u1, v1], [u0, v1]], mats=[M_STARS]), r_idle, sound=kind)
     star_rigs.append((kind, label, r_react, r_tap, r_idle, nu))
+
+# ------------------------------------------------------------------ sky, second version
+# The sky is the painting's own paint. Inside the painting's frame the canvas is projected onto the
+# dome untouched, so every star, the moon and both swirls sit exactly where Van Gogh put them.
+# Motion: ribbons of that same paint slide along his brush strokes (direction read from the canvas)
+# and fade out at their ends. At rest every ribbon lies on the paint it was cut from: invisible.
+for _n in set(bpy.data.objects.keys()) - _before_sky:
+    _o = bpy.data.objects[_n]; _m = _o.data
+    bpy.data.objects.remove(_o)
+    if _m is not None and _m.users == 0: bpy.data.meshes.remove(_m)
+rng_world = rng; rng = np.random.default_rng(23)
+
+SKY_V1 = 0.80
+_ones = lambda a: np.ones(a.shape[:2], np.float32)
+sky_hi = hi[:int(SKY_V1 * HH)]                          # the canvas as painted, cypress included
+SW_ = 3072; SH_ = int(round(SW_ * sky_hi.shape[0] / HW))
+save(resize(np.dstack([sky_hi, _ones(sky_hi)]), SW_, SH_), os.path.join(TEXW, "sky_painted.png"))
+del sky_hi
+IMG_SKY = bpy.data.images.load(os.path.join(TEXW, "sky_painted.png"))
+M_SKY = material("m_sky", IMG_SKY, vcol=False)
+M_SKY_SOFT = material("m_sky_soft", IMG_SKY, alpha='BLEND')
+def sky_uv(nu, nv): return np.stack([np.asarray(nu, float), 1 - np.asarray(nv, float) / SKY_V1], -1)
+R_PAINT, R_RIBBON, R_WIND = R_DOME + 12, R_DOME - 2, R_DOME + 18
+O_SOFT = C + Fv * 1300; O_RIBBON = C + Fv * 1150            # origins set the draw order of see-through meshes
+
+# beyond the frame: quiet sky in the colours of the nearest edge
+def sky_out(nu, nv, src=None):
+    nu = np.asarray(nu, float); nv = np.asarray(nv, float)
+    nu_c = np.clip(nu, 0.01, 0.99); nv_c = np.minimum(np.clip(nv, 0.01, 1), hz(nu_c) - 0.05)
+    out = np.maximum(np.abs(nu - nu_c) * ASPECT, np.abs(np.minimum(nv, 0)))
+    w = np.clip(out / 0.9, 0, 1)[..., None] * 0.7
+    return sample(plate_bb if src is None else src, nu_c, nv_c) * (1 - w) + SKY_MEAN * w
+_skym = (np.mgrid[0:IH, 0:IW][0] / IH) < 0.5
+SKY_MEAN = plate[_skym].reshape(-1, 3).mean(axis=0)
+N_AZ, N_EL = 144, 40
+az = np.linspace(-math.pi, math.pi, N_AZ + 1); el = np.radians(np.linspace(-16, 90, N_EL + 1))
+A, E = np.meshgrid(az, el)
+D = np.stack([np.sin(A) * np.cos(E), np.cos(A) * np.cos(E), np.sin(E)], -1).reshape(-1, 3)
+nu_, nv_ = dir_to_painting(D)
+base_col = sky_out(nu_, nv_) * 0.9
+faces = [[j * (N_AZ + 1) + i, j * (N_AZ + 1) + i + 1, (j + 1) * (N_AZ + 1) + i + 1, (j + 1) * (N_AZ + 1) + i] for j in range(N_EL) for i in range(N_AZ)]
+new_obj("sky_base", build_mesh("sky_base", D * (R_DOME + 40), faces, cols=np.c_[lin(base_col), np.ones(len(D))], mats=[M_SKYBASE]), L_SKY, loc=tuple(C))
+
+# the canvas on the dome: opaque inside the frame, feathering out beyond it
+MRG = 0.10
+nus = np.concatenate([np.linspace(-MRG / ASPECT, 0, 6)[:-1], np.linspace(0, 1, 97), np.linspace(1, 1 + MRG / ASPECT, 6)[1:]])
+nvs = np.concatenate([np.linspace(-MRG, 0, 6)[:-1], np.linspace(0, 0.79, 61)])
+GU, GV = np.meshgrid(nus, nvs)
+gp = ray(GU, GV).reshape(-1, 3) * R_PAINT
+outd = np.maximum(np.maximum(-GU, GU - 1) * ASPECT, -GV).ravel()
+ga = 1 - np.clip(outd / MRG, 0, 1); ga = ga * ga * (3 - 2 * ga)
+guv = sky_uv(GU, GV).reshape(-1, 2)
+ncol = len(nus)
+fin, fout = [], []
+for j in range(len(nvs) - 1):
+    for i in range(ncol - 1):
+        q = [j * ncol + i, j * ncol + i + 1, (j + 1) * ncol + i + 1, (j + 1) * ncol + i]
+        (fin if max(outd[k] for k in q) <= 1e-9 else fout).append(q)
+def sub_mesh(name, faces_, mat, origin, alpha=None):
+    used = sorted({k for q in faces_ for k in q}); re = {k: n for n, k in enumerate(used)}
+    cols = None if alpha is None else np.c_[np.ones((len(used), 3)), alpha[used]]
+    me = build_mesh(name, gp[used] + C - origin, [[re[k] for k in q] for q in faces_], cols=cols, uvs=guv[used], mats=[mat])
+    return new_obj(name, me, L_SKY, loc=tuple(origin))
+o_ = sub_mesh("hs_sky", fin, M_SKY, C); o_["sound"] = ART + ".sky"
+sub_mesh("sky_edge", fout, M_SKY_SOFT, O_SOFT, alpha=ga)
+
+# which way the paint runs: Van Gogh's stroke direction, given a sense by the turn of each swirl
+VORT = [(cu(u), cv(v), rad * ASPECT * 1.6, 1 if i % 2 else -1) for i, (suf, u, v, rad) in enumerate(STARS)]
+VORT += [(cu(MOON[0]), cv(MOON[1]), MOON[2] * ASPECT * 1.5, 1), (cu(0.47), cv(0.36), 0.20, 1), (cu(0.675), cv(0.475), 0.12, -1)]
+def guide(nu, nv):
+    gx = np.full(np.shape(nu), 0.35); gy = np.zeros(np.shape(nu))
+    for cu_, cv_, rad, spin in VORT:
+        dx = (nu - cu_) * ASPECT; dy = -(nv - cv_); r = np.hypot(dx, dy) + 1e-6
+        w = 3 * np.exp(-(r / rad) ** 2) * spin
+        gx += w * dy / r; gy += -w * dx / r
+    return gx, gy
+def fld(nu, nv, dx, dy):
+    fx, fy = sample(FLOW_X, nu, nv), sample(FLOW_Y, nu, nv)
+    s = np.where(fx * dx + fy * dy < 0, -1.0, 1.0)
+    return fx * s, fy * s
+def trace(nu0, nv0, back, fwd, h):
+    d0 = fld(nu0, nv0, *guide(nu0, nv0))
+    def march(sign, steps):
+        pu, pv = nu0.copy(), nv0.copy(); dx, dy = d0[0] * sign, d0[1] * sign; out = []
+        for _ in range(steps):
+            mx, my = fld(pu + dx * h / 2 / ASPECT, pv - dy * h / 2, dx, dy)      # midpoint step
+            pu = pu + mx * h / ASPECT; pv = pv - my * h
+            dx, dy = fld(pu, pv, mx, my)
+            out.append((pu, pv))
+        return out
+    b = march(-1, back)[::-1]; f = march(1, fwd)
+    return (np.stack([p[0] for p in b] + [nu0] + [p[0] for p in f], 1), np.stack([p[1] for p in b] + [nu0 * 0 + nv0] + [p[1] for p in f], 1))
+
+def ribbons(n_seeds, K, S, h, wr, R):
+    """Ribbon geometry along traced strokes. Returns rest, travelled and thinned vertex positions (world,
+    relative to the eye), uvs, vertex alpha, faces."""
+    nu0 = rng.uniform(0, 1, n_seeds); nv0 = rng.uniform(0, 0.77, n_seeds)
+    U, V = trace(nu0, nv0, K // 2, K - K // 2 + S, h)
+    ok = ((U > -0.02) & (U < 1.02) & (V > -0.02) & (V < hz(np.clip(U, 0, 1)) - 0.012) & (sample(hole, U, V) < 0.2)).all(axis=1)
+    U, V = U[ok], V[ok]; n = len(U)
+    x = U * ASPECT; y = -V
+    tx = np.gradient(x, axis=1); ty = np.gradient(y, axis=1); tl = np.hypot(tx, ty) + 1e-9
+    nx, ny = -ty / tl, tx / tl
+    w = rng.uniform(*wr, n)[:, None]
+    offs = np.array([-0.5, -0.2, 0.2, 0.5]); aj = np.array([0.0, 1.0, 1.0, 0.0])
+    def pts(sl, k_off):
+        xs = x[:, sl, None] + nx[:, sl, None] * (offs * k_off)[None, None, :] * w[:, :, None]
+        ys = y[:, sl, None] + ny[:, sl, None] * (offs * k_off)[None, None, :] * w[:, :, None]
+        return xs / ASPECT, -ys
+    ru, rv = pts(slice(0, K + 1), 1.0)
+    rest = (ray(ru, rv) * R).reshape(-1, 3)
+    trav = (ray(*pts(slice(S, S + K + 1), 1.0)) * R).reshape(-1, 3)
+    thin = (ray(*pts(slice(0, K + 1), 0.0)) * R).reshape(-1, 3)
+    kk = np.arange(K + 1); ak = np.clip(np.minimum(kk, K - kk) / 3.0, 0, 1); ak = ak * ak * (3 - 2 * ak)
+    alpha = np.broadcast_to(ak[None, :, None] * aj[None, None, :], (n, K + 1, 4)).reshape(-1)
+    base = (np.arange(n) * (K + 1) * 4)[:, None, None] + (kk[:-1] * 4)[None, :, None] + np.arange(3)[None, None, :]
+    f = np.stack([base, base + 4, base + 5, base + 1], -1).reshape(-1, 4)
+    strip_id = np.repeat(np.arange(n), (K + 1) * 4)
+    return rest, trav, thin, sky_uv(ru, rv).reshape(-1, 2), alpha, f, strip_id, n
+
+def ribbon_objects(prefix, groups, rest, trav, thin, uv, alpha, f, strip_id, n, collapsed):
+    objs = []
+    grp = rng.integers(0, groups, n)
+    per = len(rest) // n; fper = len(f) // n
+    for g in range(groups):
+        ids = np.where(grp == g)[0]
+        vi = (ids[:, None] * per + np.arange(per)[None, :]).ravel()
+        re = np.full(len(rest), -1); re[vi] = np.arange(len(vi))
+        ff = re[f[(ids[:, None] * fper + np.arange(fper)[None, :]).ravel()]]
+        shift = C - O_RIBBON
+        b = (thin if collapsed else rest)[vi] + shift
+        me = build_mesh(f"{prefix}_{g}", b, ff, cols=np.c_[np.ones((len(vi), 3)), alpha[vi]], uvs=uv[vi], mats=[M_SKY_SOFT])
+        o = new_obj(f"hs_{prefix}_{g}", me, L_SKY, loc=tuple(O_RIBBON), sound="sky")
+        if collapsed:
+            add_key(o, "gust", trav[vi] - thin[vi])
+        else:
+            add_key(o, "travel", trav[vi] - rest[vi]); add_key(o, "thin", thin[vi] - rest[vi])
+        objs.append(o)
+    return objs
+
+FLOW_GROUPS = 6
+flow_objs = ribbon_objects("sky_flow", FLOW_GROUPS, *ribbons(1700, 14, 6, 0.008, (0.018, 0.028), R_RIBBON), collapsed=False)
+gust_objs = ribbon_objects("sky_gust", 3, *ribbons(420, 18, 9, 0.008, (0.026, 0.040), R_RIBBON - 6), collapsed=True)
+
+# wind beyond the frame: loose strokes that carry the same current round the visitor
+n = 9000
+az = np.radians(rng.uniform(-115, 115, n)); el = np.arcsin(rng.uniform(math.sin(math.radians(-9)), math.sin(math.radians(82)), n))
+Dd = np.stack([np.sin(az) * np.cos(el), np.cos(az) * np.cos(el), np.sin(el)], 1)
+z_ = Dd @ Fv
+nu_g = 0.5 + (Dd @ Rv) / (np.maximum(z_, 1e-3) * 2 * TW); nv_g = 0.5 - (Dd @ Uv) / (np.maximum(z_, 1e-3) * 2 * TH)
+inside = (z_ > 0.2) & (nu_g > -0.03) & (nu_g < 1.03) & (nv_g > -0.03) & (nv_g < 1.0)
+az, el, Dd = az[~inside], el[~inside], Dd[~inside]; n = len(az)
+nu_p, nv_p = dir_to_painting(Dd)
+fx, fy = sky_dir(nu_p, nv_p); ang = np.arctan2(fy, fx); ang = np.where(ang > math.pi / 2, ang - math.pi, np.where(ang < -math.pi / 2, ang + math.pi, ang))
+out_ = np.maximum(np.maximum(-nu_p, nu_p - 1) * ASPECT, np.maximum(-nv_p, 0)); wn = np.clip(1 - out_ / 0.3, 0, 1)
+tilt = 0.8 * ang * wn + (0.28 * np.sin(3 * az + el * 6)) * (1 - wn) + rng.normal(0, 0.10, n)
+east = np.stack([np.cos(az), -np.sin(az), np.zeros(n)], 1); north = np.cross(Dd, east)
+T = east * np.cos(tilt)[:, None] + north * np.sin(tilt)[:, None]
+P = Dd * (R_WIND + rng.uniform(-5, 5, n))[:, None]
+Ls = R_DOME * np.radians(rng.uniform(2.8, 4.8, n)); Ws = R_DOME * np.radians(rng.uniform(0.85, 1.35, n))
+plate_b4 = blur(plate, 5)
+jit = rng.uniform(0.93, 1.07, (n, 1))
+ca = np.clip(sky_out(*dir_to_painting(norm(P - T * (Ls / 2)[:, None])), plate_b4) * jit * 1.12, 0, 1)
+cb = np.clip(sky_out(*dir_to_painting(norm(P + T * (Ls / 2)[:, None])), plate_b4) * jit * 1.12, 0, 1)
+wind_objs = []
+wg = rng.integers(0, 4, n)
+for g in range(4):
+    m_ = wg == g
+    v, f, uv, c, cen = stroke_quads(P[m_], T[m_], -Dd[m_], Ls[m_], Ws[m_], ca[m_], cb[m_])
+    o = new_obj(f"hs_sky_wind_{g}", build_mesh(f"sky_wind_{g}", v, f, cols=c, uvs=uv, mats=[M_STROKE]), L_SKY, loc=tuple(C), sound="sky")
+    Tn = np.repeat(norm(T[m_]), 4, axis=0); Bn = norm(np.cross(np.repeat(-Dd[m_], 4, axis=0), Tn))
+    add_key(o, "travel", Tn * (R_DOME * math.radians(2.2)))
+    add_key(o, "thin", -Bn * ((v - cen) * Bn).sum(axis=1, keepdims=True))
+    wind_objs.append(o)
+
+# the stars and the moon: the painted discs, lifted a little so they can swell with the music
+def dome_frame(nu, nv, radius):
+    d = ray(nu, nv); P_ = C + d * radius
+    e = 1e-3
+    du = (C + ray(nu + e, nv) * radius - P_) / (e * ASPECT)
+    s = float(np.linalg.norm(du))
+    X = norm(du); Z = -d; Y = norm(np.cross(Z, X)); X = np.cross(Y, Z)
+    M = np.eye(4); M[:3, 0] = X; M[:3, 1] = Y; M[:3, 2] = Z; M[:3, 3] = P_
+    return M, s
+feats = [("stars", suf, cu(u), cv(v), rad * ASPECT, i) for i, (suf, u, v, rad) in enumerate(STARS)]
+feats.append(("moon", "", cu(MOON[0]), cv(MOON[1]), MOON[2] * ASPECT, 11))
+star_rigs = []
+for di, (kind, nm, nu, nv, core, cell_) in enumerate(feats):
+    M, s = dome_frame(nu, nv, R_DOME - 14 - di * 1.6)
+    label = kind + (("_" + nm) if nm else "")
+    vroot = new_obj("vortex_" + label, parent=L_SKY, matrix=Matrix(M.tolist()))
+    r_react = new_obj("rig_react_" + label, parent=vroot)
+    r_tap = new_obj("rig_tap_" + label, parent=r_react)
+    r_idle = new_obj("rig_idle_" + label, parent=r_tap)
+    hr = core * s * W0 / HW; cxi, cyi = cell_ % 4, cell_ // 4
+    u0, u1, v1, v0 = cxi / 4, (cxi + 1) / 4, 1 - cyi / 3, 1 - (cyi + 1) / 3
+    Vq = [[-hr, -hr, 0.0], [hr, -hr, 0.0], [hr, hr, 0.0], [-hr, hr, 0.0]]
+    new_obj("hs_" + label, build_mesh("core_" + label, Vq, [[0, 1, 2, 3]], cols=np.ones((4, 4)), uvs=[[u0, v0], [u1, v0], [u1, v1], [u0, v1]], mats=[M_STARS]), r_idle, sound=kind)
+    star_rigs.append((kind, label, r_react, r_tap, r_idle, nu))
+rng = rng_world
 
 # ------------------------------------------------------------------ hills
 def ridge(name, dist, top_nv, front_w, back_w, min_h, clamp_village):
@@ -893,13 +1094,11 @@ def ended(fn, seconds, rest): return lambda t: rest if t >= seconds - 1e-6 else 
 
 # intro: the painting assembles out of floating flecks of paint (play reversed to dissolve it)
 INTRO = 6.0
-sky_stroke_objs = bands + [o for o, _ in ring_objs]
-for i, o in enumerate(sky_stroke_objs):
-    delay = 1.6 * (i % 7) / 7
-    def w(t, d=delay):
-        x = min(1.0, max(0.0, (t - d) / (INTRO - 1.6 - 0.2)))
-        return 1 - (x * x * (3 - 2 * x))
-    bake("intro", o.data.shape_keys.key_blocks["scatter"], "value", INTRO, w, step=3)
+for i, o in enumerate(gust_objs):
+    def w(t, d=0.7 * i):
+        x = min(1.0, max(0.0, (t - d) / (INTRO - 1.6)))
+        return 1.7 * (1 - (x * x * (3 - 2 * x)))
+    bake("intro", o.data.shape_keys.key_blocks["gust"], "value", INTRO, w, step=3)
 
 # idle: twinkle, glow and a breath of wind in the cypress
 T = 8.0
@@ -912,8 +1111,8 @@ bake("idle", rig_idle_cyp, "rotation_euler", T, lambda t: (0, math.radians(0.5) 
 
 # react_* loops
 T = 4.0
-for o in sky_stroke_objs:
-    bake("react_sky", o.data.shape_keys.key_blocks["swell"], "value", T, lambda t: 0.5 - 0.5 * math.cos(TAU * t / T), step=4)
+for i, o in enumerate(gust_objs):
+    bake("react_sky", o.data.shape_keys.key_blocks["gust"], "value", T, lambda t, p=i * TAU / 3: 0.55 - 0.45 * math.cos(TAU * t / T + p), step=4)
 for i, (kind, label, r_react, r_tap, r_idle, nu) in enumerate(star_rigs):
     if kind == "stars":
         bake("react_stars", r_react, "scale", 2.0, lambda t, p=i * 1.3: uni(1 + 0.10 * (0.5 - 0.5 * math.cos(TAU * t / 2.0 + p))), step=3)
@@ -929,8 +1128,8 @@ for i, o in enumerate(glow_objs):
 
 # tap_* one-shots, ending exactly at rest
 T = 1.5
-for o in sky_stroke_objs:
-    bake("tap_sky", o.data.shape_keys.key_blocks["swell"], "value", T, ended(lambda t: 1.2 * pulse(t, 0.25), T, 0.0), step=2)
+for i, o in enumerate(gust_objs):
+    bake("tap_sky", o.data.shape_keys.key_blocks["gust"], "value", T, ended(lambda t, d=0.08 * i: 1.5 * pulse(t - d, 0.25), T, 0.0), step=2)
 order_ = sorted([s for s in star_rigs if s[0] == "stars"], key=lambda s: s[5])
 for i, (kind, label, r_react, r_tap, r_idle, nu) in enumerate(order_):
     bake("tap_stars", r_tap, "scale", 1.25, ended(lambda t, d=0.03 * i: uni(1 + 0.35 * pulse(t - d, 0.12)), 1.25, uni(1)), step=1)
@@ -942,11 +1141,24 @@ bake("tap_cypress", rig_tap_cyp, "rotation_euler", 1.5, ended(lambda t: (0, math
 for i, o in enumerate(glow_objs):
     bake("tap_village", o.data.shape_keys.key_blocks["bright"], "value", 1.0, ended(lambda t, d=0.05 * i: 1.6 * pulse(t - d, 0.12), 1.0, 0.0), step=1)
 
+# flow: paint running along the brush strokes. One loop; each group of ribbons is at its own point
+# in the cycle, and a ribbon is thinned to nothing at the moment it jumps back to its start.
+FLOW = 6.0
+def flow_travel(t, ph): return ((t / FLOW + ph) % 1.0) - 0.5
+def flow_thin(t, ph):
+    p = (t / FLOW + ph) % 1.0; x = min(1.0, min(p, 1 - p) / 0.3)
+    return 1 - x * x * (3 - 2 * x)
+flow_sets = [(o, i / len(flow_objs)) for i, o in enumerate(flow_objs)] + [(o, i / len(wind_objs)) for i, o in enumerate(wind_objs)]
+for o, ph in flow_sets:
+    kb = o.data.shape_keys.key_blocks
+    bake("flow", kb["travel"], "value", FLOW, lambda t, ph=ph: flow_travel(t, ph), step=2)
+    bake("flow", kb["thin"], "value", FLOW, lambda t, ph=ph: flow_thin(t, ph), step=2)
+
 push_all()
 scene.frame_set(1)
 scene.render.resolution_x = 1600; scene.render.resolution_y = int(round(1600 / ASPECT))
 bpy.ops.export_scene.gltf(
-    filepath=os.path.join(OUT, "starry-night.raw.glb"), export_format='GLB', export_yup=True, export_extras=True,
+    filepath=os.path.join(OUT, "starry-night.glb"), export_format='GLB', export_yup=True, export_extras=True,
     export_cameras=True, export_image_format='WEBP', export_image_quality=88,
     export_vertex_color='ACTIVE', export_all_vertex_colors=False,
     export_morph=True, export_morph_normal=False, export_normals=False,
@@ -954,25 +1166,26 @@ bpy.ops.export_scene.gltf(
     export_anim_slide_to_zero=True, export_frame_range=False, export_optimize_animation_size=False)
 print("EXPORT_OK")
 
-# flow: the whole sky turning. One long loop; every ring makes whole turns so it loops cleanly.
-FLOW = 192.0
-def turning(obj, turns, axis=2):
-    q = abs(turns) * 4
-    step = int(round(FLOW * FPS / q))
-    def fn(t):
-        e = [0.0, 0.0, 0.0]; e[axis] = TAU * turns * t / FLOW; return tuple(e)
-    bake("flow", obj, "rotation_euler", FLOW, fn, step=step)
-flow_turns = {}
-for k, o in enumerate(bands):
-    flow_turns[o.name] = -(1 + (k % 2)) if k % 3 else -2
-for o, turns in ring_objs:
-    flow_turns[o.name] = turns
-json.dump({"seconds": FLOW, "turns": flow_turns}, open(os.path.join(OUT, "flow.json"), "w"))
-for o in bands + [o for o, _ in ring_objs]:
-    turning(o, flow_turns[o.name])
-
-push_all()
 scene.frame_start, scene.frame_end = 1, int(FLOW * FPS)
-scene.frame_set(1)
 bpy.ops.wm.save_as_mainfile(filepath=os.path.join(OUT, "starry-night.blend"))
+
+if "nopreview" not in ARGS:
+    def set_flow(t, gust=0.0):
+        for o, ph in flow_sets:
+            kb = o.data.shape_keys.key_blocks; kb["travel"].value = flow_travel(t, ph); kb["thin"].value = flow_thin(t, ph)
+        for o in gust_objs: o.data.shape_keys.key_blocks["gust"].value = gust
+    set_flow(2.0); render("starry-night-world_6_sky-flowing.jpg")
+    set_flow(4.0, 1.0); render("starry-night-world_7_sky-reacting.jpg")
+    look((0, 0, 14), (-80, 100, 70), 14); set_flow(1.0); render("starry-night-world_8_looking-left.jpg", aspect=16 / 9)
+    cam.location = tuple(C); cam.rotation_euler = (math.radians(90) + PITCH, 0, 0); cam_data.lens = 12.0 / TH
+    if "video" in ARGS:
+        fd = os.path.join(PREVIEWS, "sn_frames"); os.makedirs(fd, exist_ok=True)
+        for fr in range(144):
+            t = fr / 12.0
+            set_flow(t, 0.55 - 0.45 * math.cos(TAU * t / 4.0) if 5.0 < t < 9.0 else 0.0)
+            scene.render.resolution_x = 1280; scene.render.resolution_y = 1016
+            scene.render.filepath = os.path.join(fd, f"f{fr:04d}.jpg"); bpy.ops.render.render(write_still=True)
+    for o, ph in flow_sets:
+        kb = o.data.shape_keys.key_blocks; kb["travel"].value = 0.0; kb["thin"].value = 0.0
+    for o in gust_objs: o.data.shape_keys.key_blocks["gust"].value = 0.0
 print("SCENE_OK")

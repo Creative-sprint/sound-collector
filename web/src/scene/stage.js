@@ -12,6 +12,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 //            cam_main, which is the painting's own viewpoint
 
 const LOOK = { yaw: 1.9, up: 0.9, down: 0.45 };   // how far you can turn, in radians
+const GLOW = false;                                // the light round each thing's outline; off: hotspots are dots
 const STEP_IN = 0.12;                             // how much of the way to a hotspot you move when stepping in
 const ROAM = { radius: 200, speed: 22 };           // how far you can walk, metres and metres a second
 
@@ -168,7 +169,8 @@ export class Stage {
     view.position.copy(this.home.position);
     view.quaternion.copy(this.home.quaternion);
     view.updateMatrixWorld();
-    const real = this.camera;
+    const real = this.camera, tex = dotTexture(), haloTex = glowTexture();
+    const make = (map, blending) => new THREE.Sprite(new THREE.SpriteMaterial({ map, transparent: true, depthTest: false, depthWrite: false, sizeAttenuation: false, blending }));
     this.camera = view;
     for (const [sound, [u, v]] of Object.entries(designs)) {
       let hit = null;
@@ -180,10 +182,13 @@ export class Stage {
           if (h?.object.userData.sound === sound) hit = h;
         }
       }
-      if (hit) this.dots.push({ sound, point: hit.point.clone(), name: hit.object.name.replace(/_ring_\d+$/, ''), phase: Math.random() * 6.28 });
+      if (!hit) continue;
+      const dot = { sound, point: hit.point.clone(), name: hit.object.name.replace(/_ring_\d+$/, ''), phase: Math.random() * 6.28, halo: make(haloTex, THREE.AdditiveBlending), core: make(tex, THREE.NormalBlending) };
+      for (const s of [dot.halo, dot.core]) { s.position.copy(dot.point); s.renderOrder = 100000; this.scene.add(s); }
+      this.dots.push(dot);
     }
     this.camera = real;
-    this.setupGlow(Object.keys(designs), only);
+    if (GLOW) this.setupGlow(Object.keys(designs), only);
   }
 
   // ---- the glow behind each thing that makes a sound ----
@@ -375,7 +380,8 @@ export class Stage {
       this.renderer.domElement.style.cursor = 'grabbing';
       return;
     }
-    this.setHover(this.pick());
+    const dot = this.dotNear(this.pointer);
+    this.setHover(dot ? { object: { userData: { sound: dot.sound }, name: 'dot' } } : this.pick());
   }
 
   up(e) {
@@ -384,6 +390,8 @@ export class Stage {
     this.press = null;
     if (!press || press.moved) return;
     this.locate(e);
+    const dot = this.dotNear(this.pointer);
+    if (dot) return this.onTap?.(dot.sound, { dot: true });
     const hit = this.pick();
     if (hit) this.onTap?.(hit.object.userData.sound, { object: hit.object, name: hit.object.name });
     else this.onTap?.(null, {}); // a click on nothing in particular
@@ -580,13 +588,17 @@ export class Stage {
       const k = s.userData.base * (1 + 0.25 * pulse + 0.4 * lit);
       s.scale.set(k, k, 1);
     });
-    // How brightly each thing glows: a faint steady light that breathes, swells
-    // with its sound, and brightens under the pointer. While one thing is being
-    // visited the others go dark.
+    // Hotspots: a steady white point with a halo that breathes and swells with
+    // its sound. While one thing is being visited, the others' dots are gone.
     for (const dot of this.dots) {
       const level = levels[dot.sound] ?? 0, lit = this.hovered === dot.sound ? 1 : 0;
-      const breath = 0.5 + 0.5 * Math.sin(t * 1.6 + dot.phase);
+      const breath = 0.5 + 0.5 * Math.sin(t * 2.2 + dot.phase);
       const shown = this.awake * (dot.sound === this.zoom.sound ? 1 : Math.max(0, 1 - this.zoom.now * 2.5));
+      const core = 0.022 * (1 + 0.25 * lit), halo = 0.085 * (1 + 0.22 * breath + 1.1 * level + 0.35 * lit);
+      dot.core.scale.set(core, core, 1);
+      dot.halo.scale.set(halo, halo, 1);
+      dot.core.material.opacity = shown;
+      dot.halo.material.opacity = shown * (0.75 + 0.15 * breath + 0.1 * Math.min(1, level * 2 + lit));
       this.glow?.level.get(dot.sound).value.set(shown * Math.min(1, 0.34 + 0.08 * breath + 0.3 * level + 0.5 * lit), shown > 0.02 ? 1 : 0, 0);
     }
     this.bySound.forEach((materials, sound) => {
@@ -626,6 +638,21 @@ export class Stage {
     this.renderer.render(this.scene, this.camera);
     this.drawGlow();
   }
+}
+
+// A crisp white point for the middle of a hotspot.
+function dotTexture() {
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const g = c.getContext('2d');
+  const grad = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  grad.addColorStop(0, 'rgba(255,255,255,1)');
+  grad.addColorStop(0.55, 'rgba(255,255,255,1)');
+  grad.addColorStop(0.75, 'rgba(255,255,255,0.35)');
+  grad.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 64, 64);
+  return new THREE.CanvasTexture(c);
 }
 
 function glowTexture() {

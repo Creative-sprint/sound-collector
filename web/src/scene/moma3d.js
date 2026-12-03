@@ -4,10 +4,9 @@
 // offers it: the model's files are not downloaded or copied.
 //
 // The viewer tells this page where on the canvas a click landed and where
-// points of the canvas are on screen. That is enough to lay the same glows
-// over it and to make the same things clickable. Same interface as Stage.
+// points of the canvas are on screen. That is enough to pin the same hotspot
+// dots to it and to make the same things clickable. Same interface as Stage.
 
-import { buildHalos } from './flat.js';
 
 const VIEWER = 'https://static.sketchfab.com/api/sketchfab-viewer-1.12.1.js';
 // The canvas in the model's own space, in metres: it lies in the X-Z plane
@@ -26,15 +25,14 @@ export class MomaStage {
   }
 
   // uid: the model's id on Sketchfab. spots: { sound: [across, down, reach] } in the painting, 0 to 1.
-  // halos: the arguments for buildHalos (the same light as on the flat painting).
-  async load(uid, spots, halos) {
+  async load(uid, spots) {
     this.spots = spots;
     const frame = (this.frame = document.createElement('iframe'));
     frame.className = 'moma3d';
     frame.setAttribute('allow', 'autoplay; fullscreen; xr-spatial-tracking');
     frame.title = "MoMA's 3D model of the painting";
     this.container.appendChild(frame);
-    // The sheet of light laid over the canvas. It never takes a click: those go to the model.
+    // A clear sheet laid over the canvas to carry the hotspot dots. It never takes a click: those go to the model.
     this.sheet = document.createElement('div');
     this.sheet.className = 'sheet';
     this.sheet.style.width = '720px';
@@ -70,10 +68,18 @@ export class MomaStage {
       }
       this.onTap?.(found, {});
     }, { pick: 'fast' });
-    const made = await buildHalos(...halos);
-    this.sheet.style.height = `${made.height}px`;
-    for (const h of made.halos) { this.sheet.appendChild(h.el); this.glows.push(h); }
-    this.size = [720, made.height];
+    // A dot on the canvas for each thing.
+    const height = Math.round(720 * (CANVAS.top - CANVAS.bottom) / (CANVAS.x1 - CANVAS.x0));
+    this.sheet.style.height = `${height}px`;
+    for (const [sound, [u, v]] of Object.entries(spots)) {
+      const el = document.createElement('i');
+      el.className = 'dot';
+      el.style.left = `${u * 100}%`;
+      el.style.top = `${v * 100}%`;
+      this.sheet.appendChild(el);
+      this.glows.push({ el, sound });
+    }
+    this.size = [720, height];
     return true;
   }
 
@@ -106,7 +112,8 @@ export class MomaStage {
     for (const h of this.glows) {
       const level = Math.min(1, levels[h.sound] ?? 0);
       const shown = (awake ? 1 : 0) * (h.sound === z.sound ? 1 : Math.max(0, 1 - z.now * 2.5));
-      h.el.style.opacity = (shown * Math.min(1, 0.34 + 0.05 * Math.sin(t * 1.6) + 0.25 * level)).toFixed(3);
+      h.el.style.opacity = shown.toFixed(3);
+      h.el.style.setProperty('--glow', (0.3 + 0.2 * Math.sin(t * 2.2) + level).toFixed(3));
     }
   }
 }

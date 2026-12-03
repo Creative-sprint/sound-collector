@@ -101,13 +101,6 @@ const members = () => ELEMENTS.map((e) => ({ sound: id(e), variant: voiceOf(e).v
 const voicing = (players) => Object.fromEntries(players.map((p) => [p.sound.split('.')[1], p.variant]));
 const stage = () => stages[kindShown()];
 
-// The light behind each thing on the flat painting and on MoMA's model, kept small: the cypress and spire by
-// their cut-out shapes; one swirl of the sky, one star and the moon itself by a ring of light.
-const HALOS = [
-  { [id('cypress')]: ['cypress'], [id('steeple')]: ['spire'] },
-  { [id('sky')]: [DOTS.sky[0], DOTS.sky[1], 0.06], [id('stars')]: [0.35, 0.529, 0.045], [id('moon')]: [0.898, 0.162, 0.05] },
-];
-
 // ---------- sound ----------
 
 let waking;
@@ -315,7 +308,7 @@ async function setView(view) {
     box.dataset.kind = 'moma';
     $('#stages').appendChild(box);
     const stageM = new MomaStage(box, { onTap });
-    momaAsked = stageM.load(MOMA_MODEL, Object.fromEntries(HOT.map((e) => [id(e), [...DOTS[e], REACH[e]]])), [`${BASE}/masks/starry-night`, ...HALOS]).then((ok) => {
+    momaAsked = stageM.load(MOMA_MODEL, Object.fromEntries(HOT.map((e) => [id(e), [...DOTS[e], REACH[e]]]))).then((ok) => {
       if (ok) { stages.moma = stageM; stageM.focus(state.focus.element && id(state.focus.element), state.focus.amount); }
       else { box.remove(); toast("MoMA's model could not be reached. Showing the painting flat."); }
     });
@@ -356,16 +349,12 @@ async function buildStages() {
   // The painting as it hangs, with the same hotspots.
   const [u0, v0, u1, v1] = ART.flat.crop;
   stages.flat = new FlatStage(box('flat'), opts);
-  await stages.flat.load(ART.flat, HOT.map((e) => ({ ...SOUNDS[id(e)], rare: false, spots: [[u0 + DOTS[e][0] * (u1 - u0), v0 + DOTS[e][1] * (v1 - v0), e === 'steeple' ? 0.03 : 0.055]] })));
-  // The light behind each thing is kept small: the cypress and spire by their cut-out shapes; one swirl of the
-  // sky, one star and the moon itself by a ring of light.
-  stages.flat.halos(`${BASE}/masks/starry-night`, ...HALOS);
+  await stages.flat.load(ART.flat, HOT.map((e) => ({ ...SOUNDS[id(e)], rare: false, spots: [[u0 + DOTS[e][0] * (u1 - u0), v0 + DOTS[e][1] * (v1 - v0), 0.01]] })));
   showStage();
   // The 3D scene.
   const world = new Stage(box('world'), opts);
   if (await world.load(ART.scene)) {
-    // One swirl of the sky, one star and the moon itself glow, not the whole sky, every star or the moon's rings.
-    world.placeDots(Object.fromEntries(HOT.map((e) => [id(e), DOTS[e]])), { [id('sky')]: /^hs_sky_swirl_a/, [id('stars')]: 'anchor', [id('moon')]: /^hs_moon$/ });
+        world.placeDots(Object.fromEntries(HOT.map((e) => [id(e), DOTS[e]])), { [id('sky')]: /^hs_sky_swirl_a/, [id('stars')]: 'anchor', [id('moon')]: /^hs_moon$/ });
     stages.world = world;
   } else {
     world.renderer.domElement.parentElement.remove();
