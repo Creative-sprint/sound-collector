@@ -17,22 +17,28 @@ const OUT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../au
 // ---------- instruments for this painting ----------
 
 // The charmer's flute: a soft tone with breath in it and a vibrato that arrives late.
-function flute(f, seconds, { attack = 0.14, release = 0.4, breath = 0.1 } = {}) {
+const PIPES = [
+  { h2: 0.26, h3: 0.07, h5: 0, air: 1, vib: 4.8, depth: 0.0045, level: 1 },      // a flute
+  { h2: 0.1, h3: 0.36, h5: 0.15, air: 2.4, vib: 4.3, depth: 0.003, level: 0.85 },   // a breathy reed pipe
+  { h2: 0.04, h3: 0, h5: 0, air: 0.4, vib: 6, depth: 0.006, level: 1.05 },          // someone whistling
+];
+function flute(f, seconds, { attack = 0.14, release = 0.4, breath = 0.1, voice = 0 } = {}) {
+  const P = PIPES[voice];
   const d = buf(seconds + release), r = rng(Math.round(f * 3 + seconds * 100)), lo = new LP(f * 3), hi = new LP(f * 1.2);
   let ph = 0;
   for (let i = 0; i < d.length; i++) {
     const t = i / SR, w = r() * 2 - 1;
-    ph += (TAU * f * (1 + 0.0045 * Math.min(1, t / 0.6) * Math.sin(TAU * 4.8 * t))) / SR;
+    ph += (TAU * f * (1 + P.depth * Math.min(1, t / 0.6) * Math.sin(TAU * P.vib * t))) / SR;
     const env = Math.min(1, t / attack) * (t > seconds ? Math.max(0, 1 - (t - seconds) / release) ** 2 : 1);
     const shape = 0.75 + 0.25 * Math.sin(Math.PI * Math.min(1, t / seconds)); // each note swells a little
-    d[i] = (Math.sin(ph) + 0.26 * Math.sin(2 * ph) + 0.07 * Math.sin(3 * ph) + (lo.run(w) - hi.run(w)) * breath * 5) * env * shape * 0.5;
+    d[i] = (Math.sin(ph) + P.h2 * Math.sin(2 * ph) + P.h3 * Math.sin(3 * ph) + P.h5 * Math.sin(5 * ph) + (lo.run(w) - hi.run(w)) * breath * 5 * P.air) * env * shape * 0.5 * P.level;
   }
   return d;
 }
 
 // The elephant: a round, far-off horn.
-function horn(f, seconds, { attack = 0.7, release = 1.2 } = {}) {
-  const d = buf(seconds + release), f1 = new LP(f * 3.2), f2 = new LP(f * 4);
+function horn(f, seconds, { attack = 0.7, release = 1.2, bright = 1 } = {}) {
+  const d = buf(seconds + release), f1 = new LP(f * 3.2 * bright), f2 = new LP(f * 4 * bright);
   let ph = 0, ph2 = 0;
   for (let i = 0; i < d.length; i++) {
     const t = i / SR;
@@ -82,17 +88,34 @@ const BIRDS = [
   [[0, 0, 0, 0.18], [0.2, 5, 5, 0.26]],
   [[0, 7, 9, 0.08], [0.1, 7, 9, 0.08], [0.2, 5, 3, 0.14]],
 ].map((notes, i) => render(['chirp', { notes, tone: i === 1 ? 0.15 : 0 }]).chs[0]);
+// ---------- voices: the three sounds on offer for each thing with a hotspot ----------
+// The number is the sound's place in the catalog's shortlist. `USUAL` is the one
+// The Gathering was composed with; the others are rendered so the app can swap them in.
+
+const USUAL = { flute: 0, lions: 1, elephant: 1, birds: 0, lotus: 0, moon: 0, dreamer: 0 };
+const NIGHT = [INSECTS, TREE_CRICKETS, ['cicada', {}]];                       // the moon's night insects
+const SLEEP = [BREATH, ['breath', { hum: 1 }], ['breath', { sigh: 1.5, seed: 51 }]]; // the dreamer
+const WARBLE = render(['chirp', { notes: [0, 1, 2, 3, 4, 5, 6].map((k) => [k * 0.05, k % 2 ? 3 : 0, k % 2 ? 0 : 3, 0.045]) }]).chs[0];
+// The lions' drum: a rolling roar, the soft kettle drum it was composed with, thunder a long way off.
+const ROAR = render(['timpani', { growl: 0.5 }]).chs[0], THUNDER = render(['timpani', { f: 55, decay: 2.2, growl: 0.9 }]).chs[0];
+const beatOf = (voice, f, level = 1, decay) => (voice === 1 ? drum(f, level, decay) : (voice === 0 ? ROAR : THUNDER).map((x) => x * 0.42 * level));
+// The elephant's horn: a bright brass call, the mellow horn it was composed with, a low tuba.
+const hornOf = (voice, f, seconds, opts) => (voice === 0 ? horn(f, seconds, { ...opts, bright: 2.4 }).map((x) => x * 0.8) : voice === 2 ? horn(f / 2, seconds * 1.15, { ...opts, attack: (opts.attack ?? 0.7) * 1.8, bright: 0.9 }).map((x) => x * 1.25) : horn(f, seconds, opts));
+// The lotus's plucked notes: the kalimba it was composed with, a tiny bell, a hollow drop.
+const pluckOf = (voice, f) => (voice === 1 ? struck(f * 2, [[1, 0.5, 0.9], [3.2, 0.15, 0.3]]) : voice === 2 ? drop(f) : kalimba(f));
+
 const swell = (period, phase = 0, low = 0.55) => (t) => low + (1 - low) * (0.5 + 0.5 * Math.sin((TAU * t) / period + phase));
 
 // Where each element sits left to right, from its place in the painting.
 const PAN = { leaves: 0, lotus: -0.2, flute: 0.2, moon: 0.5, lions: 0.15, elephant: -0.2, birds: -0.3, monkeys: 0.25, snake: 0.35, dreamer: -0.55 };
 
 // The scene itself, shared by every version: leaves, night insects, the sleeper's breath, birds now and then.
-function scene(p, { leaves = LEAVES, insects = INSECTS, birds = [], level = 1 } = {}) {
+function scene(p, { leaves = LEAVES, insects = INSECTS, breath = BREATH, birds = [], call = null, level = 1 } = {}) {
   p.bed('leaves', leaves, 0.95 * level, swell(17, 0, 0.45));
   p.bed('moon', insects, 0.13 * level, swell(23, 1, 0.35), 0.4);
-  p.bed('dreamer', BREATH, 0.34 * level, () => 1, 0.2);
-  birds.forEach(([at, which = 0, gain = 0.2], i) => p.add('birds:nature', BIRDS[which], at, gain, i % 2 ? 0.25 : -0.55, 0.8));
+  p.bed('dreamer', breath, 0.34 * level, () => 1, 0.2);
+  // `call`, if given, is one bird call used every time in place of the mixture.
+  birds.forEach(([at, which = 0, gain = 0.2], i) => p.add('birds:nature', call ?? BIRDS[which], at, gain, i % 2 ? 0.25 : -0.55, 0.8));
 }
 
 // ---------- the versions ----------
@@ -206,10 +229,11 @@ function jungleLullaby() {
 }
 
 // 4. The animals come towards the music: a gentle walking pulse, plucked drops, woodblocks, the flute calling and the birds answering.
-function theGathering() {
+function theGathering(voice = {}) {
+  const v = { ...USUAL, ...voice };
   const beat = 60 / 80, bar = 4 * beat, bars = 24, p = new Piece(bars * bar);
   const at = (b, s = 0) => b * bar + (s * beat) / 4;
-  scene(p, { birds: [[at(2, 8), 0], [at(5, 10), 1], [at(11, 10), 0], [at(15, 10), 2], [at(19, 10), 0], [at(23, 6), 1, 0.07]] });
+  scene(p, { insects: NIGHT[v.moon], breath: SLEEP[v.dreamer], call: v.birds === 1 ? BIRDS[1] : v.birds === 2 ? WARBLE : null, birds: [[at(2, 8), 0], [at(5, 10), 1], [at(11, 10), 0], [at(15, 10), 2], [at(19, 10), 0], [at(23, 6), 1, 0.07]] });
   const chords = [ // one bar each: D minor, F, G, D minor
     ['D2', 'A2', ['A3', 'D4', 'F4', 'C5'], ['D4', 'F4', 'A4', 'D5', 'A4', 'F4', 'A4', 'D5']],
     ['F2', 'C3', ['A3', 'C4', 'F4', 'G4'], ['C4', 'F4', 'A4', 'C5', 'A4', 'F4', 'A4', 'C5']],
@@ -219,15 +243,15 @@ function theGathering() {
   for (let b = 0; b < bars; b++) {
     const [root, fifth, tones, fig] = chords[b % 4], full = b >= 8 && b < 20;
     tones.forEach((n) => p.add('moon', pad(hz(n), bar, { attack: 0.9, release: 1.6, bright: 820 }), at(b), 0.11, PAN.moon * 0.5, 0.35));
-    fig.forEach((n, e) => p.add('lotus', kalimba(hz(n)), at(b, e * 2), (e % 2 ? 0.15 : 0.22) * (b < 2 || b >= 22 ? 0.7 : 1), PAN.lotus - 0.2 + e * 0.07, 0.35));
+    fig.forEach((n, e) => p.add('lotus', pluckOf(v.lotus, hz(n)), at(b, e * 2), (e % 2 ? 0.15 : 0.22) * (b < 2 || b >= 22 ? 0.7 : 1), PAN.lotus - 0.2 + e * 0.07, 0.35));
     if (b >= 4 && b < 22) { // the elephant walks: root, then the fifth
-      p.add('elephant', horn(hz(root) * 2, beat * 1.6, { attack: 0.12, release: 0.5 }), at(b), 0.2, PAN.elephant, 0.2);
-      p.add('elephant', horn(hz(fifth) * 2, beat * 1.2, { attack: 0.12, release: 0.5 }), at(b, 8), 0.15, PAN.elephant, 0.2);
+      p.add('elephant', hornOf(v.elephant, hz(root) * 2, beat * 1.6, { attack: 0.12, release: 0.5 }), at(b), 0.2, PAN.elephant, 0.2);
+      p.add('elephant', hornOf(v.elephant, hz(fifth) * 2, beat * 1.2, { attack: 0.12, release: 0.5 }), at(b, 8), 0.15, PAN.elephant, 0.2);
     }
     if (b >= 6 && b < 21) for (let e = 0; e < 8; e++) p.add('snake', shake(b * 8 + e, e % 4 === 2 ? 0.13 : 0.08), at(b, e * 2), e % 4 === 2 ? 0.15 : 0.07, PAN.snake, 0.25);
     if (full) {
-      p.add('lions', drum(hz('D2')), at(b), 0.25, PAN.lions * 0.5, 0.06);
-      p.add('lions', drum(hz('D2'), 0.6, 0.2), at(b, 10), 0.16, PAN.lions * 0.5, 0.06);
+      p.add('lions', beatOf(v.lions, hz('D2')), at(b), 0.25, PAN.lions * 0.5, 0.06);
+      if (v.lions === 1) p.add('lions', drum(hz('D2'), 0.6, 0.2), at(b, 10), 0.16, PAN.lions * 0.5, 0.06); // the roar and the thunder are long: one to a bar
     }
     if (b >= 10 && b < 20) (b % 2 ? [[6, 'A5'], [14, 'D5']] : [[3, 'A5'], [6, 'A5'], [11, 'D5'], [14, 'A5']]).forEach(([s, n]) => p.add('monkeys', block(hz(n)), at(b, s), 0.11, PAN.monkeys, 0.3));
   }
@@ -236,7 +260,7 @@ function theGathering() {
     [2, 0, 'D5', 4], [2, 4, 'E5', 4], [2, 8, 'G5', 8], [3, 0, 'F5', 4], [3, 4, 'E5', 4], [3, 8, 'D5', 6],
   ];
   const ending = [[20, 0, 'A5', 8], [20, 8, 'F5', 8], [21, 0, 'G5', 8], [21, 8, 'C5', 8], [22, 0, 'D5', 6], [22, 6, 'E5', 2], [22, 8, 'G5', 8], [23, 0, 'D5', 16]];
-  const play = ([b, s, n, len], start = 0) => p.add('flute', flute(hz(n), (len * beat) / 4 * 0.92), at(start + b, s), 0.19, PAN.flute, 0.5);
+  const play = ([b, s, n, len], start = 0) => p.add('flute', flute(hz(n), (len * beat) / 4 * 0.92, { voice: v.flute }), at(start + b, s), 0.19, PAN.flute, 0.5);
   [8, 12, 16].forEach((start) => call.forEach((note) => play(note, start)));
   ending.forEach((note) => play(note));
   return p;
@@ -245,7 +269,14 @@ function theGathering() {
 // The default is what a visitor's own album plays. The others sit in the track
 // library as symphonies left by earlier visitors.
 const VERSIONS = [
-  { id: 'the-gathering', title: 'The Gathering', make: theGathering, default: true },
+  {
+    id: 'the-gathering', title: 'The Gathering', make: theGathering, default: true,
+    voices: {
+      flute: { layer: 'music', count: 3, usual: USUAL.flute }, lions: { layer: 'music', count: 3, usual: USUAL.lions }, elephant: { layer: 'music', count: 3, usual: USUAL.elephant },
+      lotus: { layer: 'music', count: 3, usual: USUAL.lotus }, birds: { layer: 'nature', count: 3, usual: USUAL.birds }, moon: { layer: 'nature', count: 3, usual: USUAL.moon },
+      dreamer: { layer: 'nature', count: 3, usual: USUAL.dreamer },
+    },
+  },
   { id: 'charmers-song', title: "The Charmer's Song", maker: 'collected by a visitor this afternoon', make: charmersSong },
   { id: 'moonlit-garden', title: 'Moonlit Garden', maker: 'collected by a visitor last night', make: moonlitGarden },
   { id: 'jungle-lullaby', title: 'Jungle Lullaby', maker: 'collected by a visitor on Sunday', make: jungleLullaby },

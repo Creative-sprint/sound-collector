@@ -335,6 +335,43 @@
   "maker": null,
   "default": true,
   "artwork": "the-dream",
+  "voices": {
+   "flute": {
+    "layer": "music",
+    "count": 3,
+    "usual": 0
+   },
+   "lions": {
+    "layer": "music",
+    "count": 3,
+    "usual": 1
+   },
+   "elephant": {
+    "layer": "music",
+    "count": 3,
+    "usual": 1
+   },
+   "lotus": {
+    "layer": "music",
+    "count": 3,
+    "usual": 0
+   },
+   "birds": {
+    "layer": "nature",
+    "count": 3,
+    "usual": 0
+   },
+   "moon": {
+    "layer": "nature",
+    "count": 3,
+    "usual": 0
+   },
+   "dreamer": {
+    "layer": "nature",
+    "count": 3,
+    "usual": 0
+   }
+  },
   "seconds": 77,
   "stems": [
    {
@@ -345,17 +382,20 @@
    {
     "element": "moon",
     "layer": "nature",
-    "file": "/tracks/the-gathering/moon-nature.m4a"
+    "variant": 0,
+    "file": "/tracks/the-gathering/moon-nature@0.m4a"
    },
    {
     "element": "dreamer",
     "layer": "nature",
-    "file": "/tracks/the-gathering/dreamer-nature.m4a"
+    "variant": 0,
+    "file": "/tracks/the-gathering/dreamer-nature@0.m4a"
    },
    {
     "element": "birds",
     "layer": "nature",
-    "file": "/tracks/the-gathering/birds-nature.m4a"
+    "variant": 0,
+    "file": "/tracks/the-gathering/birds-nature@0.m4a"
    },
    {
     "element": "moon",
@@ -365,12 +405,14 @@
    {
     "element": "lotus",
     "layer": "music",
-    "file": "/tracks/the-gathering/lotus-music.m4a"
+    "variant": 0,
+    "file": "/tracks/the-gathering/lotus-music@0.m4a"
    },
    {
     "element": "elephant",
     "layer": "music",
-    "file": "/tracks/the-gathering/elephant-music.m4a"
+    "variant": 1,
+    "file": "/tracks/the-gathering/elephant-music@1.m4a"
    },
    {
     "element": "snake",
@@ -380,7 +422,8 @@
    {
     "element": "lions",
     "layer": "music",
-    "file": "/tracks/the-gathering/lions-music.m4a"
+    "variant": 1,
+    "file": "/tracks/the-gathering/lions-music@1.m4a"
    },
    {
     "element": "monkeys",
@@ -390,7 +433,92 @@
    {
     "element": "flute",
     "layer": "music",
-    "file": "/tracks/the-gathering/flute-music.m4a"
+    "variant": 0,
+    "file": "/tracks/the-gathering/flute-music@0.m4a"
+   },
+   {
+    "element": "flute",
+    "layer": "music",
+    "variant": 1,
+    "file": "/tracks/the-gathering/flute-music@1.m4a"
+   },
+   {
+    "element": "flute",
+    "layer": "music",
+    "variant": 2,
+    "file": "/tracks/the-gathering/flute-music@2.m4a"
+   },
+   {
+    "element": "lions",
+    "layer": "music",
+    "variant": 0,
+    "file": "/tracks/the-gathering/lions-music@0.m4a"
+   },
+   {
+    "element": "lions",
+    "layer": "music",
+    "variant": 2,
+    "file": "/tracks/the-gathering/lions-music@2.m4a"
+   },
+   {
+    "element": "elephant",
+    "layer": "music",
+    "variant": 0,
+    "file": "/tracks/the-gathering/elephant-music@0.m4a"
+   },
+   {
+    "element": "elephant",
+    "layer": "music",
+    "variant": 2,
+    "file": "/tracks/the-gathering/elephant-music@2.m4a"
+   },
+   {
+    "element": "lotus",
+    "layer": "music",
+    "variant": 1,
+    "file": "/tracks/the-gathering/lotus-music@1.m4a"
+   },
+   {
+    "element": "lotus",
+    "layer": "music",
+    "variant": 2,
+    "file": "/tracks/the-gathering/lotus-music@2.m4a"
+   },
+   {
+    "element": "birds",
+    "layer": "nature",
+    "variant": 1,
+    "file": "/tracks/the-gathering/birds-nature@1.m4a"
+   },
+   {
+    "element": "birds",
+    "layer": "nature",
+    "variant": 2,
+    "file": "/tracks/the-gathering/birds-nature@2.m4a"
+   },
+   {
+    "element": "moon",
+    "layer": "nature",
+    "variant": 1,
+    "file": "/tracks/the-gathering/moon-nature@1.m4a"
+   },
+   {
+    "element": "moon",
+    "layer": "nature",
+    "variant": 2,
+    "file": "/tracks/the-gathering/moon-nature@2.m4a"
+   },
+   {
+    "element": "dreamer",
+    "layer": "nature",
+    "variant": 1,
+    "file": "/tracks/the-gathering/dreamer-nature@1.m4a"
+   },
+   {
+    "element": "dreamer",
+    "layer": "nature",
+    "variant": 2,
+    "file": "/tracks/the-gathering/dreamer-nature@2.m4a"
    }
   ]
  },
@@ -400,6 +528,7 @@
   "maker": "collected by a visitor this afternoon",
   "default": false,
   "artwork": "the-dream",
+  "voices": null,
   "seconds": 77.73,
   "stems": [
    {
@@ -470,6 +599,7 @@
   "maker": "collected by a visitor last night",
   "default": false,
   "artwork": "the-dream",
+  "voices": null,
   "seconds": 89,
   "stems": [
    {
@@ -540,6 +670,7 @@
   "maker": "collected by a visitor on Sunday",
   "default": false,
   "artwork": "the-dream",
+  "voices": null,
   "seconds": 75.56,
   "stems": [
    {

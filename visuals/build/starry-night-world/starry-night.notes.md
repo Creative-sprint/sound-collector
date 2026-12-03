@@ -2,6 +2,26 @@
 
 Status: **draft**, in `visuals/build/starry-night-world/`. This replaces the layered cut-out scene in `visuals/build/starry-night/` (kept as a fallback). Nicole asked for a walk-around 3D world modelled on her reference recordings in `screen recordings/`.
 
+## Update 2026-12-03, afternoon: the sky sways in the wind, and a switch for it (newest; overrides anything below it)
+
+Nicole asked for visible, gentle movement in the sky ("overall swirling", not each stroke doing its own thing) and a way to turn it off.
+
+**In the scene**
+
+- `hs_sky_strokes` (material `m_sky`, opaque): the sky parsed into its brush strokes, about 1,450 of them. Each is its own flat piece cut to the stroke's outline and carrying the paint under it, 1 to 13 m in front of the canvas (`hs_sky`), stacked so touching strokes never share a level. At rest every piece lies on the paint it was cut from: the still sky is the painting. Four morph targets: `w1a`, `w1b`, `w2a`, `w2b`.
+- `flow` is now this movement: a 12 s loop. It drives the four morph weights (a gust crossing left to right every 6 s; the two swirls carried round in a small circle; over 12 s a slow lift and fall, and each swirl turning a little and back), the rotation of `rig_sway_stars_*` and `rig_sway_moon` (each painted disc turns about 6 degrees and back), and the rotation of `rig_sway_surround_0…3` (the sky beyond the frame drifts half a degree). No stroke moves more than about 2% of the painting's height.
+- Gone: `hs_sky_flow_0…5` (the ribbons that slid along the strokes; too faint to see).
+- Unchanged: `hs_sky_gust_*` with `intro`, `react_sky`, `tap_sky`; `idle`; everything on the ground.
+- The parse is in `visuals/scripts/sn_strokes.py`; a picture of it is `visuals/previews/starry-night-world_13_strokes-parsed.png`.
+
+**In the web app (edited by the visuals session, at Nicole's request, on 2026-12-03; uncommitted when written)**
+
+- `web/src/scene/stage.js`: `this.motion`, `setMotion(on, atOnce)`, and in `update()` the `flow` action's weight is eased to 1 or 0. At 0 the mixer puts every stroke back, so "off" is the still painting, not a frozen frame.
+- `web/index.html`: `<button id="wind">`, the "Sky movement" switch, bottom left.
+- `web/src/style.css`: the `#wind` rules, after `#coach.on`.
+- `web/src/main.js`: `state.wind` (kept in `localStorage` as `sc.wind`), `setWind()`, the click handler, `setWind(state.wind, true)` once the world has loaded, and a `no-world` class on `body` in `showStage()` that hides the switch when the 3D world is not what is on screen.
+- Checked in headless Chrome against the dev server: world loads, about 60 frames a second at 2560 x 1600, the switch takes `flow` to weight 0 and back, no console errors.
+
 ## Update 2026-12-03: the sky was rebuilt (read this first; it overrides the sky parts below)
 
 Nicole's feedback: the swirls and stars did not match the painting. The sky is now the painting's own paint, not invented rings and bands.

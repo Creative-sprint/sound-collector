@@ -1,0 +1,344 @@
+[
+ {
+  "objectID": "80013",
+  "title": "The Olive Trees",
+  "artist": "Vincent van Gogh",
+  "dated": "Saint Rémy, June-July 1889",
+  "onView": true,
+  "aspect": 1.259,
+  "thumb": "https://api.moma.org/Images/Size1/Images/581_1998_CCCR.jpg"
+ },
+ {
+  "objectID": "79802",
+  "title": "The Starry Night",
+  "artist": "Vincent van Gogh",
+  "dated": "Saint Rémy, June 1889",
+  "onView": true,
+  "aspect": 1.25,
+  "thumb": "https://api.moma.org/Images/Size1/Images/472_1941_CCCR.jpg"
+ },
+ {
+  "objectID": "79105",
+  "title": "Portrait of Joseph Roulin",
+  "artist": "Vincent van Gogh",
+  "dated": "Arles, early 1889",
+  "onView": false,
+  "aspect": 0.857,
+  "thumb": "https://api.moma.org/Images/Size1/Images/196_1989_CCCR.jpg"
+ },
+ {
+  "objectID": "80172",
+  "title": "The Sleeping Gypsy",
+  "artist": "Henri Rousseau",
+  "dated": "1897",
+  "onView": true,
+  "aspect": 1.55,
+  "thumb": "https://api.moma.org/Images/Size1/Images/646_1939_CCCR.jpg"
+ },
+ {
+  "objectID": "79277",
+  "title": "The Dream",
+  "artist": "Henri Rousseau",
+  "dated": "1910",
+  "onView": false,
+  "aspect": 1.46,
+  "thumb": "https://api.moma.org/Images/Size1/Images/252_1954_CCCR.jpg"
+ },
+ {
+  "objectID": "78454",
+  "title": "Pines and Rocks (Fontainebleau?)",
+  "artist": "Paul Cézanne",
+  "dated": "c. 1897",
+  "onView": true,
+  "aspect": 0.804,
+  "thumb": "https://api.moma.org/Images/Size1/Images/16_1934_CCCR.jpg"
+ },
+ {
+  "objectID": "78469",
+  "title": "Still Life with Ginger Jar, Sugar Bowl, and Oranges",
+  "artist": "Paul Cézanne",
+  "dated": "1902-06",
+  "onView": false,
+  "aspect": 1.21,
+  "thumb": "https://api.moma.org/Images/Size1/Images/18_1934_CCCR.jpg"
+ },
+ {
+  "objectID": "78486",
+  "title": "Still Life with Apples",
+  "artist": "Paul Cézanne",
+  "dated": "1895-98",
+  "onView": false,
+  "aspect": 1.351,
+  "thumb": "https://api.moma.org/Images/Size1/Images/22_1934_CCCR.jpg"
+ },
+ {
+  "objectID": "79409",
+  "title": "Grandcamp, Evening",
+  "artist": "Georges-Pierre Seurat",
+  "dated": "1885, painted border c. 1888-89",
+  "onView": true,
+  "aspect": 1.245,
+  "thumb": "https://api.moma.org/Images/Size1/Images/285_1983_CCCR.jpg"
+ },
+ {
+  "objectID": "79333",
+  "title": "Evening, Honfleur",
+  "artist": "Georges-Pierre Seurat",
+  "dated": "1886",
+  "onView": true,
+  "aspect": 1.201,
+  "thumb": "https://api.moma.org/Images/Size1/Images/266_1957_CCCR.jpg"
+ },
+ {
+  "objectID": "78616",
+  "title": "Still Life with Three Puppies",
+  "artist": "Paul Gauguin",
+  "dated": "1888",
+  "onView": true,
+  "aspect": 0.682,
+  "thumb": "https://api.moma.org/Images/Size1/Images/48_1952_CR.jpg"
+ },
+ {
+  "objectID": "78323",
+  "title": "Portrait of Meijer de Haan",
+  "artist": "Paul Gauguin",
+  "dated": "1889",
+  "onView": false,
+  "aspect": 0.649,
+  "thumb": "https://api.moma.org/Images/Size1/Images/2_1958_CCCR.jpg"
+ },
+ {
+  "objectID": "80298",
+  "title": "Water Lilies",
+  "artist": "Claude Monet",
+  "dated": "1914-26",
+  "onView": true,
+  "aspect": 3.003,
+  "thumb": "https://api.moma.org/Images/Size1/Images/712_1959_CCCR.jpg"
+ },
+ {
+  "objectID": "79922",
+  "title": "Agapanthus",
+  "artist": "Claude Monet",
+  "dated": "1914-26",
+  "onView": true,
+  "aspect": 0.9,
+  "thumb": "https://api.moma.org/Images/Size1/Images/527_1992_CCCR.jpg"
+ },
+ {
+  "objectID": "79792",
+  "title": "Hope, II",
+  "artist": "Gustav Klimt",
+  "dated": "1907-08",
+  "onView": true,
+  "aspect": 1,
+  "thumb": "https://api.moma.org/Images/Size1/Images/468_1978_CCCR.jpg"
+ },
+ {
+  "objectID": "78411",
+  "title": "The Park",
+  "artist": "Gustav Klimt",
+  "dated": "1910 or earlier",
+  "onView": true,
+  "aspect": 1,
+  "thumb": "https://api.moma.org/Images/Size1/Images/10_1957_CCCR.jpg"
+ },
+ {
+  "objectID": "79177",
+  "title": "Trees in Bièvres",
+  "artist": "Odilon Redon",
+  "dated": "after 1900",
+  "onView": false,
+  "aspect": 0.824,
+  "thumb": "https://api.moma.org/Images/Size1/Images/220_2000_CCCR.jpg"
+ },
+ {
+  "objectID": "79229",
+  "title": "Rocks on the Beach",
+  "artist": "Odilon Redon",
+  "dated": "c. 1883",
+  "onView": false,
+  "aspect": 1.392,
+  "thumb": "https://api.moma.org/Images/Size1/Images/236_2000_CCCR.jpg"
+ },
+ {
+  "objectID": "79542",
+  "title": "Landscape at Collioure",
+  "artist": "Henri Matisse",
+  "dated": "Collioure, summer 1905",
+  "onView": true,
+  "aspect": 1.201,
+  "thumb": "https://api.moma.org/Images/Size1/Images/364_1990_CCCR.jpg"
+ },
+ {
+  "objectID": "78908",
+  "title": "The Piano Lesson",
+  "artist": "Henri Matisse",
+  "dated": "Issy-les-Moulineaux, late summer 1916",
+  "onView": true,
+  "aspect": 0.868,
+  "thumb": "https://api.moma.org/Images/Size1/Images/125_1946_CCCR.jpg"
+ },
+ {
+  "objectID": "78389",
+  "title": "The Red Studio",
+  "artist": "Henri Matisse",
+  "dated": "Issy-les-Moulineaux, fall 1911",
+  "onView": true,
+  "aspect": 1.21,
+  "thumb": "https://api.moma.org/Images/Size1/Images/8_1949_CCCR.jpg"
+ },
+ {
+  "objectID": "78335",
+  "title": "Panel for Edwin R. Campbell No. 1",
+  "artist": "Vasily Kandinsky",
+  "dated": "1914",
+  "onView": true,
+  "aspect": 0.492,
+  "thumb": "https://api.moma.org/Images/Size1/Images/3_1954_CCCR.jpg"
+ },
+ {
+  "objectID": "79452",
+  "title": "Panel for Edwin R. Campbell No. 4",
+  "artist": "Vasily Kandinsky",
+  "dated": "1914",
+  "onView": true,
+  "aspect": 0.752,
+  "thumb": "https://api.moma.org/Images/Size1/Images/299_1983_CCCR.jpg"
+ },
+ {
+  "objectID": "80381",
+  "title": "Woman with Pails: Dynamic Arrangement",
+  "artist": "Kazimir Malevich",
+  "dated": "1912-13 (dated on reverse 1912)",
+  "onView": true,
+  "aspect": 1,
+  "thumb": "https://api.moma.org/Images/Size1/Images/815_1935_CR.jpg"
+ },
+ {
+  "objectID": "80383",
+  "title": "Painterly Realism of a Boy with a Knapsack - Color Masses in the Fourth Dimension",
+  "artist": "Kazimir Malevich",
+  "dated": "1915",
+  "onView": true,
+  "aspect": 0.626,
+  "thumb": "https://api.moma.org/Images/Size1/Images/816_1935_CCCR.jpg"
+ },
+ {
+  "objectID": "80146",
+  "title": "Tableau no. 2 / Composition no. V",
+  "artist": "Piet Mondrian",
+  "dated": "1914",
+  "onView": true,
+  "aspect": 1.557,
+  "thumb": "https://api.moma.org/Images/Size1/Images/633_1967_CCCR.jpg"
+ },
+ {
+  "objectID": "79059",
+  "title": "Tableau I: Lozenge with Four Lines and Gray",
+  "artist": "Piet Mondrian",
+  "dated": "1926",
+  "onView": true,
+  "aspect": 0.986,
+  "thumb": "https://api.moma.org/Images/Size1/Images/179_1953_CCCR.jpg"
+ },
+ {
+  "objectID": "78432",
+  "title": "Reclining Nude",
+  "artist": "Amedeo Modigliani",
+  "dated": "c. 1919",
+  "onView": false,
+  "aspect": 1.609,
+  "thumb": "https://api.moma.org/Images/Size1/Images/13_1950_CCCR.jpg"
+ },
+ {
+  "objectID": "78737",
+  "title": "Anna Zborowska",
+  "artist": "Amedeo Modigliani",
+  "dated": "1917",
+  "onView": false,
+  "aspect": 0.624,
+  "thumb": "https://api.moma.org/Images/Size1/Images/87_1934_CCCR.jpg"
+ },
+ {
+  "objectID": "80644",
+  "title": "The Storm",
+  "artist": "Edvard Munch",
+  "dated": "1893",
+  "onView": false,
+  "aspect": 1.425,
+  "thumb": "https://api.moma.org/Images/Size1/Images/1351_1974_CR.jpg"
+ },
+ {
+  "objectID": "79342",
+  "title": "Around the Fish",
+  "artist": "Paul Klee",
+  "dated": "1926",
+  "onView": false,
+  "aspect": 1.366,
+  "thumb": "https://api.moma.org/Images/Size1/Images/271_1939_CR.jpg"
+ },
+ {
+  "objectID": "79456",
+  "title": "Cat and Bird",
+  "artist": "Paul Klee",
+  "dated": "1928",
+  "onView": false,
+  "aspect": 1.396,
+  "thumb": "https://api.moma.org/Images/Size1/Images/300_1975_CR.jpg"
+ },
+ {
+  "objectID": "79865",
+  "title": "The City Rises",
+  "artist": "Umberto Boccioni",
+  "dated": "1910",
+  "onView": true,
+  "aspect": 1.51,
+  "thumb": "https://api.moma.org/Images/Size1/Images/507_1951_CCCR.jpg"
+ },
+ {
+  "objectID": "80009",
+  "title": "Dynamism of a Soccer Player",
+  "artist": "Umberto Boccioni",
+  "dated": "1913",
+  "onView": true,
+  "aspect": 1.04,
+  "thumb": "https://api.moma.org/Images/Size1/Images/580_1967_CCCR.jpg"
+ },
+ {
+  "objectID": "78426",
+  "title": "Street, Dresden",
+  "artist": "Ernst Ludwig Kirchner",
+  "dated": "1908 (reworked 1919; dated on painting 1907)",
+  "onView": false,
+  "aspect": 1.332,
+  "thumb": "https://api.moma.org/Images/Size1/Images/12_1951_CCCR.jpg"
+ },
+ {
+  "objectID": "78734",
+  "title": "Opus 217. Against the Enamel of a Background Rhythmic with Beats and Angles, Tones, and Tints, Portrait of M. Félix Fénéon in 1890",
+  "artist": "Paul Signac",
+  "dated": "1890",
+  "onView": true,
+  "aspect": 1.259,
+  "thumb": "https://api.moma.org/Images/Size1/Images/85_1991_CCCR.jpg"
+ },
+ {
+  "objectID": "79721",
+  "title": "Portrait of Gerti Schiele",
+  "artist": "Egon Schiele",
+  "dated": "1909",
+  "onView": false,
+  "aspect": 1.007,
+  "thumb": "https://api.moma.org/Images/Size1/Images/451_1982_CCCR.jpg"
+ },
+ {
+  "objectID": "80683",
+  "title": "Tribulations of Saint Anthony",
+  "artist": "James Ensor",
+  "dated": "1887",
+  "onView": false,
+  "aspect": 1.423,
+  "thumb": "https://api.moma.org/Images/Size1/Images/1642_1940_CCCR.jpg"
+ }
+]

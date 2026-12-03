@@ -297,6 +297,13 @@ export class Stage {
   // held still, the sky is the painting exactly as it was painted.
   setMotion(on, atOnce = false) { this.motion.want = on ? 1 : 0; if (atOnce) this.motion.now = this.motion.want; }
 
+  // Let go of the graphics memory and take the picture off the page.
+  dispose() {
+    this.renderer.dispose();
+    this.renderer.forceContextLoss?.();
+    this.container.remove();
+  }
+
   // Play the scene's opening once (the sky assembling from flecks of paint).
   enter() {
     if (!this.intro || this.entered) return;

@@ -45,10 +45,11 @@ function serveVisuals() {
         fs.mkdirSync(path.dirname(path.join(out, rel)), { recursive: true });
         fs.copyFileSync(from, path.join(out, rel));
       };
-      for (const dir of ['exports', 'build/starry-night-world', 'build/the-dream', 'source']) {
+      for (const dir of ['exports', 'build/starry-night-world', 'build/the-dream-canvas', 'source']) {
         const full = path.join(visualsRoot, dir);
         if (!fs.existsSync(full)) continue;
-        for (const name of fs.readdirSync(full)) if (['.glb', '.jpg'].includes(path.extname(name))) copy(path.join(dir, name));
+        // Scene files everywhere; pictures only from the folder of source photographs.
+        for (const name of fs.readdirSync(full)) if (path.extname(name) === '.glb' || (dir === 'source' && path.extname(name) === '.jpg')) copy(path.join(dir, name));
       }
     },
   };

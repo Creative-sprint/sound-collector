@@ -27,7 +27,7 @@ button { background: none; border: 0; padding: 0; cursor: pointer; }
 .flat canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 
 /* A hotspot: a white point with light behind it. Used on the flat painting and on MoMA's model. */
-.spot, .sheet .dot { position: absolute; width: 14px !important; height: 14px; transform: translate(-50%, -50%); border-radius: 50%; background: #fff; box-shadow: 0 0 calc(10px + var(--glow, 0) * 26px) calc(4px + var(--glow, 0) * 12px) rgba(255, 255, 255, 0.75), 0 0 46px 18px rgba(255, 244, 210, 0.35); }
+.spot, .sheet .dot, .pins .dot { position: absolute; width: 14px !important; height: 14px; transform: translate(-50%, -50%); border-radius: 50%; background: #fff; box-shadow: 0 0 calc(10px + var(--glow, 0) * 26px) calc(4px + var(--glow, 0) * 12px) rgba(255, 255, 255, 0.75), 0 0 46px 18px rgba(255, 244, 210, 0.35); }
 .spot { cursor: pointer; }
 .spot::after { content: ''; position: absolute; inset: -18px; border-radius: 50%; }
 .spot.tapped { animation: tapped 0.6s ease-out; }
@@ -36,10 +36,14 @@ button { background: none; border: 0; padding: 0; cursor: pointer; }
 /* ---------- top bar ---------- */
 header { position: absolute; top: 0; left: 0; right: 0; z-index: 6; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; padding: max(1.1rem, env(safe-area-inset-top)) max(1.6rem, env(safe-area-inset-right)) 1.6rem max(1.6rem, env(safe-area-inset-left)); background: linear-gradient(rgba(6, 10, 24, 0.5), rgba(6, 10, 24, 0)); transition: opacity 0.8s; }
 header h1 { margin: 0; font-size: 1rem; font-weight: 700; letter-spacing: 0.01em; text-shadow: 0 1px 8px rgba(0, 0, 0, 0.5); white-space: nowrap; }
+.mid { display: flex; align-items: center; gap: 0.6rem; }
+#togallery { display: flex; align-items: center; gap: 0.45em; padding: 0.62em 1.05em; border-radius: 999px; background: var(--glass); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); font-size: 0.92rem; color: #fff; white-space: nowrap; }
+#togallery:hover { background: rgba(160, 180, 210, 0.42); }
 #tabs { display: flex; gap: 0.2rem; padding: 0.2rem; border-radius: 999px; background: var(--glass); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
 #tabs button { padding: 0.42em 1.1em; border-radius: 999px; font-size: 0.92rem; color: rgba(255, 255, 255, 0.78); white-space: nowrap; }
 #tabs button.on { background: #fff; color: #1d2b52; font-weight: 500; }
 /* The switch between the two views of the painting. */
+#views[hidden] { display: none; }
 #views { justify-self: end; display: flex; gap: 0.15rem; padding: 0.18rem; border-radius: 999px; background: var(--glass); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
 #views button { padding: 0.36em 0.95em; border-radius: 999px; font-size: 0.84rem; color: rgba(255, 255, 255, 0.78); white-space: nowrap; }
 #views button.on { background: #fff; color: #1d2b52; font-weight: 500; }
@@ -47,7 +51,7 @@ header h1 { margin: 0; font-size: 1rem; font-weight: 700; letter-spacing: 0.01em
 .moma3d { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
 .sheet { position: absolute; left: 0; top: 0; transform-origin: 0 0; pointer-events: none; visibility: hidden; }
 
-body.scanning header, body.scanning #panel, body.scanning #coach { opacity: 0; pointer-events: none; }
+body.scanning header, body.scanning #panel, body.scanning #coach, body.browsing header, body.browsing #panel, body.browsing #collection, body.browsing #coach, body.browsing #wind { opacity: 0; pointer-events: none; }
 
 #hint { position: absolute; left: 0; top: 0; z-index: 5; white-space: nowrap; background: rgba(10, 14, 30, 0.6); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); border-radius: 999px; padding: 0.25em 0.9em; font-size: 0.82rem; pointer-events: none; opacity: 0; transition: opacity 0.15s; }
 #hint.on { opacity: 1; }
@@ -144,7 +148,8 @@ body.view-moma #wind, body.no-world #wind { display: none; }
 @media (max-height: 480px) {
   header { padding-bottom: 0.8rem; }
   header h1 { font-size: 0.85rem; }
-  #tabs button { font-size: 0.8rem; }
+  #tabs button, #togallery { font-size: 0.8rem; }
+  #togallery span { display: none; }
   #views button { font-size: 0.72rem; }
   #panel, #collection { top: 3.4rem; }
   #collection { bottom: 0.8rem; width: min(15rem, 40vw); padding: 0.8rem 0.9rem 0.7rem; }
@@ -177,7 +182,44 @@ body.view-moma #wind, body.no-world #wind { display: none; }
 
 body.view-moma header h1 { visibility: hidden; }
 body.view-moma header { background: none; pointer-events: none; }
-body.view-moma header nav { pointer-events: auto; }
+body.view-moma header nav, body.view-moma header .mid { pointer-events: auto; }
 
 /* On MoMA's model the dots are much smaller, so the paint shows. */
-.sheet .dot { width: 6px !important; height: 6px; box-shadow: 0 0 calc(4px + var(--glow, 0) * 7px) calc(1px + var(--glow, 0) * 3px) rgba(255, 255, 255, 0.8), 0 0 14px 5px rgba(255, 244, 210, 0.3); }
+.sheet .dot, .pins .dot { width: 6px !important; height: 6px; box-shadow: 0 0 calc(4px + var(--glow, 0) * 7px) calc(1px + var(--glow, 0) * 3px) rgba(255, 255, 255, 0.8), 0 0 14px 5px rgba(255, 244, 210, 0.3); }
+
+/* The dots pinned to a canvas model: a layer over the picture that never takes a click. */
+.pins { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.pins .dot { left: 0; top: 0; margin: -3px 0 0 -3px; transform: none; }
+
+/* ---------- the gallery: a white wall of artworks with no edges ---------- */
+#gallery { position: absolute; inset: 0; z-index: 9; background: #fff; color: #15171c; overflow: hidden; opacity: 0; pointer-events: none; transition: opacity 0.7s; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
+#gallery.on { opacity: 1; pointer-events: auto; }
+#gallery.dragging { cursor: grabbing; }
+#gallery .wall { position: absolute; inset: 0; }
+.tile { position: absolute; left: 0; top: 0; margin: 0; will-change: transform; }
+.tile .pic { overflow: hidden; background: #f3f3f1; transition: transform 0.35s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.35s; }
+.tile img { display: block; width: 100%; height: 100%; object-fit: cover; -webkit-user-drag: none; }
+.tile figcaption { position: absolute; left: 0; right: 0; top: 100%; padding-top: 0.55rem; font-size: 0.74rem; line-height: 1.25; opacity: 0; transition: opacity 0.25s; pointer-events: none; }
+.tile figcaption b { display: block; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tile figcaption span { display: block; color: #6b6f78; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tile figcaption em { display: inline-block; margin-top: 0.3rem; font-style: normal; font-size: 0.68rem; letter-spacing: 0.06em; text-transform: uppercase; color: #9a9da4; }
+#gallery:not(.dragging) .tile:hover figcaption { opacity: 1; }
+/* Not yet prepared: there, but quiet. */
+.tile.soon .pic { opacity: 0.5; }
+#gallery:not(.dragging) .tile.soon:hover .pic { opacity: 0.85; }
+/* Prepared: sharp, with a light on it, like the hotspots inside. */
+.tile.ready { cursor: pointer; }
+.tile.ready .pic { box-shadow: 0 14px 44px rgba(20, 30, 60, 0.2); }
+#gallery:not(.dragging) .tile.ready:hover .pic { transform: scale(1.035); box-shadow: 0 22px 60px rgba(20, 30, 60, 0.3); }
+.tile.ready::after { content: ''; position: absolute; right: 12px; top: 12px; width: 9px; height: 9px; border-radius: 50%; background: #fff; box-shadow: 0 0 10px 4px rgba(255, 255, 255, 0.85), 0 0 26px 10px rgba(255, 244, 210, 0.55); animation: lamp 2.6s ease-in-out infinite; pointer-events: none; }
+@keyframes lamp { 50% { box-shadow: 0 0 16px 7px rgba(255, 255, 255, 0.95), 0 0 40px 16px rgba(255, 244, 210, 0.7); } }
+.tile.ready figcaption { opacity: 1; }
+.tile.ready figcaption em { color: #15171c; font-weight: 600; }
+#gallery .top { position: absolute; top: 0; left: 0; right: 0; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; padding: max(1.1rem, env(safe-area-inset-top)) max(1.6rem, env(safe-area-inset-right)) 2rem max(1.6rem, env(safe-area-inset-left)); background: linear-gradient(#fff 30%, rgba(255, 255, 255, 0)); pointer-events: none; }
+#gallery .top h1 { margin: 0; font-size: 1rem; font-weight: 700; }
+#gallery .top p { margin: 0; padding: 0.45em 1.1em; border-radius: 999px; background: rgba(240, 240, 238, 0.9); font-size: 0.85rem; color: #4a4e57; white-space: nowrap; }
+#toscan { justify-self: end; display: flex; align-items: center; gap: 0.5em; padding: 0.5em 1.05em; border-radius: 999px; background: #15171c; color: #fff; font-size: 0.85rem; pointer-events: auto; white-space: nowrap; }
+#opening { position: absolute; left: 50%; bottom: 1.6rem; transform: translateX(-50%); margin: 0; padding: 0.55em 1.3em; border-radius: 999px; background: #15171c; color: #fff; font-size: 0.92rem; white-space: nowrap; pointer-events: none; }
+#opening:empty { display: none; }
+body.browsing #toast { background: #15171c; color: #fff; top: auto; bottom: 1.6rem; }
+@media (max-width: 760px) { #gallery .top p { display: none; } #gallery .top { grid-template-columns: 1fr auto; } }

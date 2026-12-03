@@ -1,20 +1,26 @@
-// The Sound Collector, as it is shown in the walkthrough:
-//   1. The landing page is a scanner. Scanning The Starry Night opens it.
-//   2. You are inside the painting in 3D, with every sound and the music playing.
-//      Each thing that makes a sound has a glowing hotspot.
-//   3. Turning the crank (or scrolling, or clicking a hotspot) steps towards one
-//      thing: the cypress by default. Close up, everything else falls silent and
-//      a panel opens for that one sound: pause, volume, and three sounds to choose from.
-//   4. "Collection" plays what other visitors made. The switch at the top right swaps the 3D
-//      scene for the painting as it hangs.
+// The Sound Collector.
+//   1. The landing page is a scanner. Scanning a prepared painting opens it;
+//      "Enter without scanning" goes to the gallery.
+//   2. The gallery is a wall of MoMA artworks to drag around. The prepared
+//      paintings can be stepped into.
+//   3. Inside a painting, every sound and the music play at once, and each
+//      thing that makes a sound has a hotspot dot.
+//   4. Turning the crank (or scrolling, or clicking a dot) steps towards one
+//      thing. Close up, everything else falls silent and a panel opens for it:
+//      three sounds to choose from, pause and volume.
+//   5. "Collection" plays what other visitors made from that painting. Where a
+//      painting has more than one 3D view, a switch at the top right swaps them.
 
 import { ARTWORKS, SOUNDS, BASE } from './data/catalog.js';
+import LIST from './data/gallery.json';
 import { Engine } from './audio/engine.js';
 import { Player } from './audio/player.js';
 import { Scape } from './audio/scape.js';
 import { Stage } from './scene/stage.js';
 import { FlatStage } from './scene/flat.js';
 import { MomaStage } from './scene/moma3d.js';
+import { CanvasStage } from './scene/canvas.js';
+import { Gallery } from './gallery.js';
 
 const $ = (sel) => document.querySelector(sel);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -22,85 +28,149 @@ const load = (key, fallback) => { try { return JSON.parse(localStorage.getItem(k
 const save = (key, value) => localStorage.setItem(key, JSON.stringify(value));
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
+// A phone: one 3D picture at a time is enough for it.
+const small = () => Math.min(innerWidth, innerHeight) < 600;
 
-const ART = ARTWORKS['starry-night'];
-const id = (element) => `starry-night.${element}`;
+// ---------- the prepared paintings ----------
+//
+// To add a painting: give it sounds in data/catalog.js and music in tools/, then
+// describe it here. Each has:
+//   moma     its object number at MoMA (the scanner and the gallery know it by this)
+//   dots     where each hotspot sits in the painting: [across, down], 0 to 1 from the top left
+//   reach    how far from a dot a click on a flat model still counts, as a fraction of the painting's width
+//   crank    what the crank steps towards unless something else is chosen
+//   views    the 3D pictures of it, first one first: world (a Blender world to stand in),
+//            canvas (the framed canvas as an object, a file in this project), moma (MoMA's own model, on Sketchfab)
+//   voices   the three sounds on offer for each hotspot, the first being the default. `v` is the sound's
+//            number in the catalog's shortlist, which is also the number of the matching recording in the
+//            music. `draw` is the moving picture beside it, from the animation legend: wave (wind and the
+//            like: a sine wave whose height follows loudness), line (a hum: a line whose thickness follows
+//            loudness), dots (bells, chimes and struck things: dots that appear and fade with each one),
+//            rings (water and the like: rings spreading from a point).
+// Things with no hotspot (the village; the Dream's leaves, monkeys and snake) are heard in the music but not visited.
 
-// Where each hotspot sits in the painting: [across, down], 0 to 1 from the top left.
-// The village has no hotspot: it is heard in the music (the heartbeat and a far-off dog) but is not visited.
-const DOTS = { sky: [0.5, 0.37], cypress: [0.21, 0.71], stars: [0.345, 0.525], moon: [0.87, 0.165], steeple: [0.568, 0.8] };
-const HOT = Object.keys(DOTS);
-// How far from each place a click on MoMA's model still counts, as a fraction of the painting's width.
-const REACH = { sky: 0.13, cypress: 0.12, stars: 0.07, moon: 0.09, steeple: 0.05 };
-
-// The three sounds on offer for each thing. `draw` is the moving picture beside it,
-// from the animation legend: wave (wind and the like: a sine wave whose height follows
-// loudness), line (a hum: a line whose thickness follows loudness), dots (bells and
-// chimes: dots that appear and fade with each ding), rings (water and the like:
-// pulsing rings; nothing in this painting is water, so it is unused here).
-// `v` is its number in the catalog's
-// shortlist, which is also the number of the matching recording in the symphony.
-// The first listed is the default.
-const VOICES = {
-  sky: [
-    { v: 0, name: 'Spiral wind', draw: 'wave', about: 'wind curling through the sky in long, hollow loops' },
-    { v: 1, name: 'Rolling gale', draw: 'wave', about: 'a low wind rolling in over the hills' },
-    { v: 2, name: 'Whistling gusts', draw: 'wave', about: 'high, thin gusts whistling past' },
-  ],
-  cypress: [
-    { v: 0, name: 'Creaking branches', draw: 'wave', about: 'branches creaking and rustling in the dark' },
-    { v: 1, name: 'Dry needles', draw: 'wave', about: 'fine needles hissing in the wind' },
-    { v: 2, name: 'Trunk groans', draw: 'line', about: 'the deep groan of an old trunk leaning' },
-  ],
-  stars: [
-    { v: 1, name: 'Music box', draw: 'dots', about: 'a music-box tine picking out the tune' },
-    { v: 0, name: 'Shimmer chime', draw: 'dots', about: 'a high chime shimmering, one note for each star' },
-    { v: 2, name: 'Soft bell', draw: 'dots', about: 'a small, round bell' },
-  ],
-  moon: [
-    { v: 0, name: 'Glowing hum', draw: 'line', about: 'a low, warm hum under everything' },
-    { v: 1, name: 'Far choir', draw: 'line', about: 'voices held a long way off' },
-    { v: 2, name: 'Organ note', draw: 'line', about: 'a deep organ pipe, barely moving' },
-  ],
-  steeple: [
-    { v: 0, name: 'Distant bell', draw: 'dots', about: 'one bell tolling across the valley' },
-    { v: 1, name: 'Chapel bell', draw: 'dots', about: 'a small, bright chapel bell' },
-    { v: 2, name: 'Great bell', draw: 'dots', about: 'a great low bell, slow to fade' },
-  ],
-  village: [
-    { v: 0, name: 'Far-off dog', draw: 'dots', about: 'a dog barking somewhere in the dark village' },
-    { v: 1, name: 'Howling hound', draw: 'wave', about: "a hound's long howl" },
-    { v: 2, name: 'Two yaps', draw: 'dots', about: 'a small dog, two quick yaps' },
-  ],
+const WORKS = {
+  'starry-night': {
+    key: 'starry-night', moma: '79802', year: '1889', match: /starry night/i,
+    dots: { sky: [0.5, 0.37], cypress: [0.21, 0.71], stars: [0.345, 0.525], moon: [0.87, 0.165], steeple: [0.568, 0.8] },
+    reach: { sky: 0.13, cypress: 0.12, stars: 0.07, moon: 0.09, steeple: 0.05 },
+    crank: 'cypress',
+    views: [{ kind: 'world', label: 'Gamescape' }, { kind: 'moma', label: 'MoMA 3D model' }],
+    // MoMA's own model: The Starry Night, by The Museum of Modern Art, on Sketchfab, and where the canvas lies in it (metres).
+    sketchfab: { uid: '756b03a918544497b7a4ba644e37550b', canvas: { x0: -0.4605, x1: 0.4605, top: 0.3426, bottom: -0.3944, y: 0.012 } },
+    motion: 'Sky movement',   // the world's own movement can be switched off
+    voices: {
+      sky: [
+        { v: 0, name: 'Spiral wind', draw: 'wave', about: 'wind curling through the sky in long, hollow loops' },
+        { v: 1, name: 'Rolling gale', draw: 'wave', about: 'a low wind rolling in over the hills' },
+        { v: 2, name: 'Whistling gusts', draw: 'wave', about: 'high, thin gusts whistling past' },
+      ],
+      cypress: [
+        { v: 0, name: 'Creaking branches', draw: 'wave', about: 'branches creaking and rustling in the dark' },
+        { v: 1, name: 'Dry needles', draw: 'wave', about: 'fine needles hissing in the wind' },
+        { v: 2, name: 'Trunk groans', draw: 'line', about: 'the deep groan of an old trunk leaning' },
+      ],
+      stars: [
+        { v: 1, name: 'Music box', draw: 'dots', about: 'a music-box tine picking out the tune' },
+        { v: 0, name: 'Shimmer chime', draw: 'dots', about: 'a high chime shimmering, one note for each star' },
+        { v: 2, name: 'Soft bell', draw: 'dots', about: 'a small, round bell' },
+      ],
+      moon: [
+        { v: 0, name: 'Glowing hum', draw: 'line', about: 'a low, warm hum under everything' },
+        { v: 1, name: 'Far choir', draw: 'line', about: 'voices held a long way off' },
+        { v: 2, name: 'Organ note', draw: 'line', about: 'a deep organ pipe, barely moving' },
+      ],
+      steeple: [
+        { v: 0, name: 'Distant bell', draw: 'dots', about: 'one bell tolling across the valley' },
+        { v: 1, name: 'Chapel bell', draw: 'dots', about: 'a small, bright chapel bell' },
+        { v: 2, name: 'Great bell', draw: 'dots', about: 'a great low bell, slow to fade' },
+      ],
+    },
+  },
+  'the-dream': {
+    key: 'the-dream', moma: '79277', year: '1910', match: /^\s*the dream\s*$/i,
+    dots: { flute: [0.612, 0.4], lions: [0.63, 0.665], elephant: [0.37, 0.41], birds: [0.155, 0.147], lotus: [0.82, 0.53], moon: [0.8, 0.073], dreamer: [0.16, 0.47] },
+    reach: { flute: 0.05, lions: 0.075, elephant: 0.05, birds: 0.055, lotus: 0.05, moon: 0.045, dreamer: 0.085 },
+    crank: 'flute',
+    // MoMA has no 3D model of The Dream. This one was made in Blender from the photograph, in the manner of MoMA's Starry Night.
+    views: [{ kind: 'canvas', label: '3D canvas' }],
+    canvas: ['/visuals/build/the-dream-canvas/the-dream.glb'],
+    voices: {
+      flute: [
+        { v: 0, name: "Charmer's flute", draw: 'wave', about: 'a flute melody drifting through the trees' },
+        { v: 1, name: 'Reed pipe', draw: 'wave', about: 'a breathy reed pipe, close and dry' },
+        { v: 2, name: 'Whistling', draw: 'wave', about: 'someone whistling the tune' },
+      ],
+      lions: [
+        { v: 1, name: 'Kettle drum', draw: 'dots', about: 'a deep, soft drum under the lions’ stare' },
+        { v: 0, name: 'Rolling roar', draw: 'dots', about: 'a drum roll with a growl in its tail' },
+        { v: 2, name: 'Soft thunder', draw: 'line', about: 'thunder a long way off' },
+      ],
+      elephant: [
+        { v: 1, name: 'Mellow horn', draw: 'line', about: 'a round, far-off horn' },
+        { v: 0, name: 'Trumpet call', draw: 'wave', about: 'a bright brass call through the leaves' },
+        { v: 2, name: 'Low tuba', draw: 'line', about: 'a slow, low swell' },
+      ],
+      birds: [
+        { v: 0, name: 'Fluttering song', draw: 'dots', about: 'quick, fluttering notes from the canopy' },
+        { v: 1, name: 'Two-note whistle', draw: 'dots', about: 'a rising two-note call' },
+        { v: 2, name: 'Fast warble', draw: 'dots', about: 'a fast, bubbling warble' },
+      ],
+      lotus: [
+        { v: 0, name: 'Dripping petals', draw: 'rings', about: 'water dripping off the petals' },
+        { v: 1, name: 'Bell drop', draw: 'dots', about: 'a drop that rings like a tiny bell' },
+        { v: 2, name: 'Hollow plop', draw: 'rings', about: 'a drop into still water' },
+      ],
+      moon: [
+        { v: 0, name: 'Night insects', draw: 'dots', about: 'insects buzzing in the warm dark' },
+        { v: 1, name: 'Tree crickets', draw: 'dots', about: 'slow crickets, taking turns' },
+        { v: 2, name: 'Cicada shimmer', draw: 'wave', about: 'a steady shimmer of cicadas' },
+      ],
+      dreamer: [
+        { v: 0, name: 'Sleeping breath', draw: 'wave', about: 'a slow, sleeping breath' },
+        { v: 1, name: 'Humming', draw: 'line', about: 'humming in her sleep' },
+        { v: 2, name: 'Soft sigh', draw: 'wave', about: 'a long, soft sigh' },
+      ],
+    },
+  },
 };
-const ELEMENTS = Object.keys(VOICES);
-const CRANK_TARGET = 'cypress';   // what the crank steps towards unless something else is chosen
+for (const w of Object.values(WORKS)) {
+  w.art = ARTWORKS[w.key];
+  w.elements = w.art.sounds.map((s) => s.id.split('.')[1]);   // everything heard in its music
+  w.hot = Object.keys(w.dots);                                 // the things with a hotspot
+}
 const NEAR = 0.55, FAR = 0.3;     // how far in before a sound is heard alone, and how far out before the rest returns
 
 const engine = new Engine();
 const player = new Player(engine);
 const scape = new Scape(engine);
-const stages = { world: null, flat: null, moma: null };
+const sets = {};                  // what has been made ready for each painting: its 3D pictures and its songs
+let work = WORKS['starry-night']; // the painting being visited
+let set = null;                   // and what has been made ready for it
 const state = {
-  phase: 'scan',                  // scan | in
+  phase: 'scan',                  // scan | gallery | in
   tab: 'soundscape',              // soundscape | collection
-  view: 'world',                  // world (the Gamescape) | moma (MoMA's own 3D model of the canvas)
-  mix: load('sc.mix', {}),        // element -> { pick: 0-2 (which of its three sounds), gain }
+  view: 'world',                  // which of the painting's 3D pictures is wanted
+  mix: load('sc.mix2', {}),       // painting -> element -> { pick: 0-2 (which of its three sounds), gain }
   focus: { element: null, amount: 0 },
   alone: null,                    // the element being heard on its own
   paused: false,
   song: 'mine',                   // what is playing: 'mine' or a collection entry's id
-  songs: [],
   hover: null,
-  wind: load('sc.wind', true),    // the sky moving in the wind: on, or held still
+  wind: load('sc.wind', true),    // the world's own movement (the sky in the wind): on, or held still
 };
-for (const e of ELEMENTS) state.mix[e] = { pick: 0, gain: 0.8, ...state.mix[e] };
+for (const w of Object.values(WORKS)) {
+  state.mix[w.key] ??= {};
+  for (const e of w.elements) state.mix[w.key][e] = { pick: 0, gain: 0.8, ...state.mix[w.key][e] };
+}
 
-const voiceOf = (e) => VOICES[e][state.mix[e].pick];
+const id = (element) => `${work.key}.${element}`;
+const mixOf = (e) => state.mix[work.key][e];
+const voiceOf = (e, w = work) => w.voices[e]?.[state.mix[w.key][e].pick] ?? { v: 0 };
 // The band as the audio code wants it.
-const members = () => ELEMENTS.map((e) => ({ sound: id(e), variant: voiceOf(e).v, gain: state.mix[e].gain, muted: false, solo: false }));
+const members = () => work.elements.map((e) => ({ sound: id(e), variant: voiceOf(e).v, gain: mixOf(e).gain, muted: false, solo: false }));
 const voicing = (players) => Object.fromEntries(players.map((p) => [p.sound.split('.')[1], p.variant]));
-const stage = () => stages[kindShown()];
+const stage = () => set?.stages[kindShown()];
 
 // ---------- sound ----------
 
@@ -108,11 +178,10 @@ let waking;
 // Browsers allow sound only after a tap, so this is called from one.
 function wake() { return (waking ??= engine.start()); }
 
-let home = null; // the composed piece the visitor's own soundscape plays
 async function playSong(songId) {
   state.song = songId;
   renderSongs();
-  const song = songId === 'mine' ? { base: home.id, players: members() } : state.songs.find((s) => s.id === songId);
+  const song = songId === 'mine' ? { base: set.home.id, players: members() } : set.songs.find((s) => s.id === songId);
   await player.load(song.base);
   await player.voices(song.base, voicing(song.players));
   if (state.song !== songId) return;
@@ -121,10 +190,10 @@ async function playSong(songId) {
 }
 // After a change to my own mix.
 function mixChanged() {
-  save('sc.mix', state.mix);
+  save('sc.mix2', state.mix);
   if (state.song === 'mine') {
     player.setMix(members(), true);
-    if (!state.alone) player.voices(home.id, voicing(members()));
+    if (!state.alone) player.voices(set.home.id, voicing(members()));
   }
   if (state.alone) scape.set(members().filter((p) => p.sound === id(state.alone)), { close: true });
 }
@@ -133,7 +202,7 @@ function mixChanged() {
 
 function setFocus(element, amount) {
   state.focus = { element, amount: clamp(amount) };
-  for (const s of Object.values(stages)) s?.focus(id(element), state.focus.amount);
+  for (const s of Object.values(set.stages)) s?.focus(id(element), state.focus.amount);
   if (state.focus.amount >= NEAR && state.alone !== element) hearAlone(element);
   else if (state.focus.amount <= FAR && state.alone) hearAll();
   if (state.focus.amount > 0.05) coach('');
@@ -141,7 +210,7 @@ function setFocus(element, amount) {
 // One turn of the crank, or a scroll: positive steps in, negative steps back.
 function crank(step) {
   if (state.phase !== 'in' || state.tab !== 'soundscape') return;
-  setFocus(state.focus.amount > 0.02 ? state.focus.element : state.hover ?? CRANK_TARGET, state.focus.amount + step);
+  setFocus(state.focus.amount > 0.02 ? state.focus.element : state.hover ?? work.crank, state.focus.amount + step);
 }
 function hearAlone(element) {
   state.alone = element;
@@ -156,7 +225,7 @@ function hearAll() {
   state.paused = false;
   scape.stop();
   $('#panel').classList.remove('on');
-  if (state.song === 'mine') player.voices(home.id, voicing(members()));
+  if (state.song === 'mine' && set?.home) player.voices(set.home.id, voicing(members()));
 }
 function stepBack() { if (state.focus.element) setFocus(state.focus.element, 0); }
 
@@ -166,27 +235,27 @@ function renderPanel() {
   const e = state.alone;
   if (!e) return;
   const slider = $('#volume input');
-  $('#options').innerHTML = VOICES[e].map((voice, i) => `
-    <button class="opt ${i === state.mix[e].pick ? 'on' : ''}" data-pick="${i}">
+  $('#options').innerHTML = work.voices[e].map((voice, i) => `
+    <button class="opt ${i === mixOf(e).pick ? 'on' : ''}" data-pick="${i}">
       <span><b>${esc(voice.name)}</b><em>[${esc(voice.about)}]</em></span>
       <canvas class="viz" data-draw="${voice.draw}" width="104" height="72"></canvas>
     </button>`).join('');
   $('#pause').classList.toggle('paused', state.paused);
-  slider.value = state.mix[e].gain;
-  slider.style.setProperty('--fill', `${state.mix[e].gain * 100}%`);
+  slider.value = mixOf(e).gain;
+  slider.style.setProperty('--fill', `${mixOf(e).gain * 100}%`);
   drawPictures(0, 0);
 }
 $('#options').addEventListener('click', (ev) => {
   const pick = ev.target.closest('[data-pick]')?.dataset.pick, e = state.alone;
   if (pick === undefined || !e) return;
-  state.mix[e].pick = Number(pick);
+  mixOf(e).pick = Number(pick);
   if (state.paused) { state.paused = false; scape.start(); }
   mixChanged();
   renderPanel();
 });
 $('#volume input').addEventListener('input', (ev) => {
   if (!state.alone) return;
-  state.mix[state.alone].gain = Number(ev.target.value);
+  mixOf(state.alone).gain = Number(ev.target.value);
   ev.target.style.setProperty('--fill', `${ev.target.value * 100}%`);
   mixChanged();
 });
@@ -252,23 +321,22 @@ function drawPictures(level, dt) {
   });
 }
 
-// ---------- the collection: what other visitors made ----------
+// ---------- the collection: what other visitors made from this painting ----------
 
-async function buildSongs() {
-  const tracks = (await player.list()).filter((t) => t.artwork === ART.id);
-  home = tracks.find((t) => t.default);
-  const everyone = ELEMENTS.map((e) => ({ sound: id(e), variant: VOICES[e][0].v, gain: 0.8, muted: false, solo: false }));
-  state.songs = [
+async function buildSongs(s) {
+  const w = WORKS[s.key], tracks = (await player.list()).filter((t) => t.artwork === w.key);
+  s.home = tracks.find((t) => t.default);
+  const everyone = w.elements.map((e) => ({ sound: `${w.key}.${e}`, variant: w.voices[e]?.[0].v ?? 0, gain: 0.8, muted: false, solo: false }));
+  s.songs = [
     ...tracks.filter((t) => !t.default).map((t) => ({ id: t.id, title: t.title, maker: t.maker, base: t.id, players: everyone })),
-    ...load('sc.pool', []).filter((t) => t.players?.every((p) => SOUNDS[p.sound]?.artwork === ART.id)).map((t, i) => ({
-      id: `pool-${i}`, title: t.title, maker: t.maker, base: t.base ?? home.id,
+    ...load('sc.pool', []).filter((t) => t.players?.every((p) => SOUNDS[p.sound]?.artwork === w.key)).map((t, i) => ({
+      id: `pool-${i}`, title: t.title, maker: t.maker, base: t.base ?? s.home.id,
       players: t.players.map((p) => ({ variant: 0, gain: 0.8, muted: false, solo: false, ...p })),
     })),
   ];
-  renderSongs();
 }
 function renderSongs() {
-  $('#songs').innerHTML = state.songs.map((s) => `
+  $('#songs').innerHTML = (set?.songs ?? []).map((s) => `
     <button data-song="${s.id}" class="${s.id === state.song ? 'on' : ''}"><i></i><span><b>${esc(s.title)}</b><small>${esc(s.maker ?? '')}</small></span></button>`).join('');
 }
 $('#songs').addEventListener('click', (ev) => {
@@ -277,9 +345,10 @@ $('#songs').addEventListener('click', (ev) => {
 });
 $('#keep').addEventListener('click', async () => {
   const mine = load('sc.pool', []);
-  mine.push({ title: `Starry Night, take ${mine.length + 1}`, maker: 'added by you just now', base: home.id, players: members().map(({ sound, variant, gain }) => ({ sound, variant, gain })) });
+  mine.push({ title: `${work.art.short.replace(/^The /, '')}, take ${mine.length + 1}`, maker: 'added by you just now', base: set.home.id, players: members().map(({ sound, variant, gain }) => ({ sound, variant, gain })) });
   save('sc.pool', mine);
-  await buildSongs();
+  await buildSongs(set);
+  renderSongs();
   toast('Your soundscape is in the collection.');
 });
 
@@ -291,99 +360,117 @@ function setTab(tab) {
     stepBack();
     hearAll();
     coach('');
-    if (state.song === 'mine' && state.songs.length) playSong(state.songs[0].id);
+    if (state.song === 'mine' && set.songs.length) playSong(set.songs[0].id);
   } else if (state.song !== 'mine') playSong('mine');
 }
 $('#tabs').addEventListener('click', (ev) => { if (ev.target.dataset.tab) setTab(ev.target.dataset.tab); });
 
-// The two views: the Gamescape (the Blender world) and MoMA's own 3D model of
-// the canvas. MoMA's model is fetched the first time it is asked for. If it
-// cannot be reached, the painting is shown flat in its place.
-const MOMA_MODEL = '756b03a918544497b7a4ba644e37550b'; // The Starry Night, by The Museum of Modern Art, on Sketchfab
-let momaAsked = null;
-// Get MoMA's model ready. It streams from Sketchfab (its files cannot be kept on
-// this site), so it is fetched ahead of time, out of sight, as soon as the
-// visitor is inside the painting: by the time they switch to it, it is there.
-function fetchMoma() {
-  if (!momaAsked) {
-    const box = document.createElement('div');
-    box.className = 'stagebox';
-    box.dataset.kind = 'moma';
-    $('#stages').appendChild(box);
-    const stageM = new MomaStage(box, { onTap });
-    momaAsked = stageM.load(MOMA_MODEL, Object.fromEntries(HOT.map((e) => [id(e), [...DOTS[e], REACH[e]]]))).then((ok) => {
-      if (ok) { stages.moma = stageM; stageM.focus(state.focus.element && id(state.focus.element), state.focus.amount); }
-      else box.remove();
-      return ok;
-    });
+// ---------- the painting's 3D pictures ----------
+
+const box = (key, kind) => { const b = document.createElement('div'); b.className = 'stagebox'; b.dataset.work = key; b.dataset.kind = kind; $('#stages').appendChild(b); return b; };
+const stageOpts = {
+  onTap,
+  onHover: (sound) => { const e = sound?.split('.')[1]; state.hover = work.hot.includes(e) ? e : null; hint(state.hover && state.focus.amount < 0.02 ? SOUNDS[sound].label : ''); },
+  onWheel: (dy) => crank(-dy * 0.0016),
+};
+// The hotspots of a painting, as its flat 3D pictures want them: { sound: [across, down, reach] }.
+const spotsOf = (w) => Object.fromEntries(w.hot.map((e) => [`${w.key}.${e}`, [...w.dots[e], w.reach[e]]]));
+
+// Make a painting's first 3D picture ready. (MoMA's own model, where there is one, is fetched separately.)
+async function buildStages(s) {
+  const w = WORKS[s.key], first = w.views[0].kind;
+  if (first === 'world') {
+    const world = new Stage(box(w.key, 'world'), stageOpts);
+    if (await world.load(w.art.scene)) {
+      world.placeDots(Object.fromEntries(w.hot.map((e) => [`${w.key}.${e}`, w.dots[e]])));
+      world.setMotion(state.wind, true);
+      s.stages.world = world;
+    } else world.dispose();
+  } else if (first === 'canvas') {
+    const canvas = new CanvasStage(box(w.key, 'canvas'), stageOpts);
+    if (await canvas.load(w.canvas.map((u) => BASE + u))) {
+      canvas.placeDots(spotsOf(w));
+      s.stages.canvas = canvas;
+    } else canvas.dispose();
   }
-  return momaAsked;
+  if (!s.stages[first]) await flatFor(s);
 }
-async function setView(view) {
-  if (view === 'moma' && !stages.moma) {
-    toast("Fetching MoMA's 3D model…");
-    fetchMoma().then((ok) => { if (!ok && state.view === 'moma') toast("MoMA's model could not be reached. Showing the painting flat."); });
-  }
-  state.view = view;
-  document.querySelectorAll('#views button').forEach((b) => b.classList.toggle('on', b.dataset.view === view));
-  showStage();
-  if (view === 'moma') { await fetchMoma(); showStage(); }
+// The painting as it hangs, with the same hotspots: what is shown when a 3D picture cannot be had.
+async function flatFor(s) {
+  if (s.stages.flat) return;
+  const w = WORKS[s.key], [u0, v0, u1, v1] = w.art.flat.crop, flat = new FlatStage(box(w.key, 'flat'), stageOpts);
+  await flat.load(w.art.flat, w.hot.map((e) => ({ ...SOUNDS[`${w.key}.${e}`], rare: false, spots: [[u0 + w.dots[e][0] * (u1 - u0), v0 + w.dots[e][1] * (v1 - v0), 0.01]] })));
+  s.stages.flat = flat;
 }
-$('#views').addEventListener('click', (ev) => { if (ev.target.dataset.view) setView(ev.target.dataset.view); });
-// Which picture is on screen: the world, MoMA's model, or the flat painting standing in for either.
-const kindShown = () => (state.view === 'moma' ? (stages.moma ? 'moma' : 'flat') : stages.world ? 'world' : 'flat');
-function showStage() {
-  const kind = kindShown();
-  document.querySelectorAll('.stagebox').forEach((b) => b.classList.toggle('active', b.dataset.kind === kind));
-  // Sketchfab's viewer shows the model's title and the museum's name at the top left, where our own name sits.
-  document.body.classList.toggle('view-moma', kind === 'moma');
-  document.body.classList.toggle('no-world', kind !== 'world'); // the sky-movement switch belongs to the 3D world only
+// Get MoMA's own model ready. It streams from Sketchfab (its files cannot be kept on this site), so it is
+// fetched ahead of time, out of sight, once the visitor is inside the painting.
+function fetchMoma(s) {
+  const w = WORKS[s.key];
+  if (!w.sketchfab) return Promise.resolve(false);
+  return (s.momaAsked ??= (async () => {
+    const stageM = new MomaStage(box(w.key, 'moma'), { onTap });
+    if (await stageM.load(w.sketchfab.uid, spotsOf(w), w.sketchfab.canvas)) {
+      s.stages.moma = stageM;
+      if (s === set && state.focus.element) stageM.focus(id(state.focus.element), state.focus.amount);
+      return true;
+    }
+    stageM.dispose();
+    s.noMoma = true;
+    await flatFor(s);
+    return false;
+  })());
 }
 
-// The switch for the sky's movement in the wind. Off, the sky is the still painting.
+async function setView(view) {
+  if (view === 'moma' && !set.stages.moma) {
+    toast("Fetching MoMA's 3D model…");
+    fetchMoma(set).then((ok) => { if (!ok && state.view === 'moma') toast("MoMA's model could not be reached. Showing the painting flat."); });
+  }
+  state.view = view;
+  renderViews();
+  showStage();
+  if (view === 'moma') { await fetchMoma(set); showStage(); }
+}
+$('#views').addEventListener('click', (ev) => { if (ev.target.dataset.view) setView(ev.target.dataset.view); });
+// The switch between a painting's 3D pictures. A painting with one picture has no switch.
+function renderViews() {
+  $('#views').hidden = work.views.length < 2;
+  $('#views').innerHTML = work.views.map((v) => `<button data-view="${v.kind}" class="${v.kind === state.view ? 'on' : ''}">${esc(v.label)}</button>`).join('');
+}
+// Which picture is on screen: the one wanted; while MoMA's model is on its way, the first one; failing those, the flat painting.
+function kindShown() {
+  const st = set.stages, first = work.views[0].kind;
+  if (st[state.view]) return state.view;
+  if (st[first] && !(state.view === 'moma' && set.noMoma)) return first;
+  return st.flat ? 'flat' : null;
+}
+function showStage() {
+  const kind = kindShown();
+  document.querySelectorAll('.stagebox').forEach((b) => b.classList.toggle('active', b.dataset.work === work.key && b.dataset.kind === kind));
+  // Sketchfab's viewer shows the model's title and the museum's name at the top left, where our own name sits.
+  document.body.classList.toggle('view-moma', kind === 'moma');
+  // The movement switch belongs to a world that has movement of its own.
+  const moves = kind === 'world' && !!work.motion && !!set.stages.world?.flow;
+  document.body.classList.toggle('no-world', !moves);
+  if (moves) $('#wind span').textContent = work.motion;
+}
+
+// The switch for the world's own movement (the sky in the wind). Off, it is the still painting.
 function setWind(on, atOnce = false) {
   state.wind = on;
   save('sc.wind', on);
   $('#wind').classList.toggle('on', on);
   $('#wind').setAttribute('aria-checked', String(on));
-  stages.world?.setMotion(on, atOnce);
+  for (const s of Object.values(sets)) s.stages.world?.setMotion(on, atOnce);
 }
 $('#wind').addEventListener('click', () => setWind(!state.wind));
 
-// While one thing is being visited, a click anywhere else goes back to the whole painting.
+// A click on the painting. While one thing is being visited, a click anywhere else goes back to the whole painting.
 function onTap(sound) {
   const e = sound?.split('.')[1] ?? null;
-  if (state.tab !== 'soundscape') return;
+  if (state.phase !== 'in' || state.tab !== 'soundscape') return;
   if (state.focus.amount > 0.02) { if (e !== state.focus.element) stepBack(); }
-  else if (HOT.includes(e)) setFocus(e, 1);
-}
-
-// ---------- the painting ----------
-
-async function buildStages() {
-  const opts = {
-    // Only things with a hotspot can be visited, and only one at a time.
-    onTap,
-    onHover: (sound) => { const e = sound?.split('.')[1]; state.hover = HOT.includes(e) ? e : null; hint(state.hover && state.focus.amount < 0.02 ? SOUNDS[sound].label : ''); },
-    onWheel: (dy) => crank(-dy * 0.0016),
-  };
-  const box = (kind) => { const b = document.createElement('div'); b.className = 'stagebox'; b.dataset.kind = kind; $('#stages').appendChild(b); return b; };
-  // The painting as it hangs, with the same hotspots.
-  const [u0, v0, u1, v1] = ART.flat.crop;
-  stages.flat = new FlatStage(box('flat'), opts);
-  await stages.flat.load(ART.flat, HOT.map((e) => ({ ...SOUNDS[id(e)], rare: false, spots: [[u0 + DOTS[e][0] * (u1 - u0), v0 + DOTS[e][1] * (v1 - v0), 0.01]] })));
-  showStage();
-  // The 3D scene.
-  const world = new Stage(box('world'), opts);
-  if (await world.load(ART.scene)) {
-        world.placeDots(Object.fromEntries(HOT.map((e) => [id(e), DOTS[e]])), { [id('sky')]: /^hs_sky_swirl_a/, [id('stars')]: 'anchor', [id('moon')]: /^hs_moon$/ });
-    stages.world = world;
-    setWind(state.wind, true);
-  } else {
-    world.renderer.domElement.parentElement.remove();
-    world.renderer.dispose();
-  }
-  showStage();
+  else if (work.hot.includes(e)) setFocus(e, 1);
 }
 
 function hint(text) {
@@ -408,6 +495,86 @@ window.addEventListener('keydown', (ev) => {
   if (ev.key === ']') crank(0.08);
   else if (ev.key === '[') crank(-0.08);
   else if (ev.key === 'Escape') stepBack();
+});
+
+// ---------- opening a painting ----------
+
+// Everything a painting needs before it can be stepped into: made once, then kept.
+function prepare(key) {
+  if (!sets[key]) {
+    const s = (sets[key] = { key, stages: {}, home: null, songs: [], momaAsked: null, noMoma: false });
+    s.ready = Promise.all([buildSongs(s), buildStages(s)]);
+  }
+  return sets[key];
+}
+
+// Step into a painting: it is there, whole, from the first moment, and everything plays at once.
+let opening = false;
+async function openWork(key) {
+  if (opening || !WORKS[key]) return;
+  opening = true;
+  wake();
+  camera?.getTracks().forEach((t) => t.stop());
+  if (state.phase === 'gallery') $('#opening').textContent = `Stepping into ${WORKS[key].art.short}…`;
+  // Leave whatever was being listened to.
+  if (set) { scape.stop(); $('#panel').classList.remove('on'); for (const s of Object.values(set.stages)) s?.focus(null, 0); }
+  state.alone = null; state.paused = false; state.hover = null; state.focus = { element: null, amount: 0 }; state.song = 'mine';
+  const next = prepare(key);
+  await Promise.all([wake(), next.ready]);
+  // On a phone, let go of the other paintings' 3D pictures.
+  if (small()) for (const other of Object.keys(sets)) if (other !== key) { Object.values(sets[other].stages).forEach((s) => s?.dispose()); delete sets[other]; }
+  work = WORKS[key];
+  set = next;
+  state.view = work.views[0].kind;
+  state.tab = 'soundscape';
+  document.querySelectorAll('#tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === 'soundscape'));
+  $('#collection').classList.remove('on');
+  renderViews();
+  renderSongs();
+  showStage();
+  state.phase = 'in';
+  $('#scanner').classList.add('gone');
+  gallery.hide();
+  document.body.classList.remove('scanning', 'browsing');
+  $('#opening').textContent = '';
+  await playSong('mine');
+  // On a laptop or desktop, start fetching MoMA's model now so the switch to it is instant.
+  if (work.sketchfab && !small()) setTimeout(() => fetchMoma(next), 1500);
+  setTimeout(() => { if (state.phase === 'in' && work.key === key && state.focus.amount < 0.05 && state.tab === 'soundscape') coach('Turn the crank to step closer'); }, 5000);
+  opening = false;
+}
+
+// ---------- the gallery ----------
+
+const byMoma = Object.fromEntries(Object.values(WORKS).map((w) => [w.moma, w]));
+const gallery = new Gallery($('#gallery'), {
+  // MoMA's list, with the prepared paintings shown from this project's own sharper pictures.
+  tiles: LIST.map((a) => {
+    const w = byMoma[a.objectID];
+    return { key: w?.key ?? a.objectID, ready: !!w, title: a.title, artist: a.artist, year: /\b(1[89]\d\d)\b/.exec(a.dated ?? '')?.[1] ?? '', aspect: a.aspect, src: w ? `${BASE}/gallery/${w.key}.jpg` : a.thumb };
+  }),
+  onOpen: (key) => openWork(key),
+  onSoon: (tile) => toast(`${tile.title} is not ready yet. The paintings marked with a light are.`),
+});
+function toGallery() {
+  wake();
+  camera?.getTracks().forEach((t) => t.stop());
+  if (state.phase === 'in') { stepBack(); hearAll(); coach(''); hint(''); }
+  state.phase = 'gallery';
+  $('#scanner').classList.add('gone');
+  document.body.classList.remove('scanning');
+  document.body.classList.add('browsing');
+  gallery.show();
+}
+$('#togallery').addEventListener('click', toGallery);
+$('#toscan').addEventListener('click', () => {
+  state.phase = 'scan';
+  gallery.hide();
+  document.body.classList.remove('browsing');
+  document.body.classList.add('scanning');
+  $('#scanner').classList.remove('gone', 'shot');
+  says('');
+  openCamera();
 });
 
 // ---------- the scanner: the landing page ----------
@@ -441,18 +608,19 @@ async function scan(image) {
   $('#scanner').classList.add('shot', 'busy');
   says('Looking…');
   try {
+    let found = WORKS['starry-night']; // a hosted copy cannot recognise: it opens the first painting
     if (await canRecognise) {
       const res = await fetch(`${BASE}/api/scan`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ image }) });
       const result = await res.json();
       if (!res.ok) throw new Error(result.error ?? 'The scan did not work.');
-      const isIt = String(result.moma?.objectID) === String(ART.moma.objectID) || /starry night/i.test(result.scan.title);
-      if (!isIt) throw new Error(result.scan.recognised ? `That looks like ${result.scan.title}. Only The Starry Night has a scene so far.` : 'Could not tell what that is. Try again, a little closer.');
+      found = Object.values(WORKS).find((w) => String(result.moma?.objectID) === w.moma || w.match.test(result.scan.title));
+      if (!found) throw new Error(result.scan.recognised ? `That looks like ${result.scan.title}. It is not ready yet: try the gallery.` : 'Could not tell what that is. Try again, a little closer.');
     } else {
-      await wait(1300); // a hosted copy cannot recognise; it has one painting to offer
+      await wait(1300);
     }
-    says(`${ART.moma.title} · ${ART.moma.displayName}, 1889`);
+    says(`${found.art.moma.title} · ${found.art.moma.displayName}, ${found.year}`);
     await wait(1100);
-    enter();
+    await openWork(found.key);
   } catch (e) {
     says(e.message);
     $('#scanner').classList.remove('shot');
@@ -476,24 +644,8 @@ $('#pick').addEventListener('change', async (ev) => {
   try { await img.decode(); } catch { return says('That file is not a picture this browser can open.'); }
   scan(shrink(img, img.naturalWidth, img.naturalHeight));
 });
-$('#skip').addEventListener('click', () => { wake(); enter(); });
-
-// Step into the painting: it is there, whole, from the first moment, and everything plays at once.
-// (The scene's "brushstrokes gathering" opening is deliberately not played.)
-let ready;
-async function enter() {
-  if (state.phase === 'in') return;
-  state.phase = 'in';
-  camera?.getTracks().forEach((t) => t.stop());
-  $('#scanner').classList.add('gone');
-  document.body.classList.remove('scanning');
-  await Promise.all([wake(), ready]);
-  await playSong('mine');
-  // On a laptop or desktop, start fetching MoMA's model now so the switch to it is instant.
-  // A phone is left alone: two 3D pictures at once is a lot for it, and it fetches on request.
-  if (Math.min(innerWidth, innerHeight) >= 600) setTimeout(fetchMoma, 1500);
-  setTimeout(() => { if (state.focus.amount < 0.05 && state.tab === 'soundscape') coach('Turn the crank to step closer'); }, 5000);
-}
+// "Enter without scanning" goes to the gallery, to choose a painting there.
+$('#skip').addEventListener('click', toGallery);
 
 // ---------- every frame ----------
 
@@ -503,7 +655,7 @@ function frame(now) {
   last = now;
   const playing = state.phase === 'in' && !state.alone && !state.paused;
   player.target = playing ? 1 : 0;
-  if (state.alone) player.rate *= 0.88; // the rest falls away quickly
+  if (state.alone || state.phase !== 'in') player.rate *= 0.88; // the rest falls away quickly
   player.tick();
   scape.tick();
   const levels = engine.ready ? { ...player.levels(), ...engine.levels() } : {};
@@ -513,9 +665,10 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 
-ready = Promise.all([buildSongs(), buildStages()]);
-ready.then(() => requestAnimationFrame(frame));
+// The first painting is made ready while the visitor is still at the scanner.
+prepare('starry-night');
+requestAnimationFrame(frame);
 openCamera();
 
 // For checking from the browser console.
-window.sc = { engine, player, scape, state, stages, crank, setFocus, enter, scan, shrink };
+window.sc = { engine, player, scape, state, sets, gallery, crank, setFocus, openWork, toGallery, scan, shrink, get work() { return work; }, get stages() { return set?.stages ?? {}; } };

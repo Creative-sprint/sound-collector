@@ -56,6 +56,8 @@ export class FlatStage {
 
   enter() {}
   placeDots() {}
+  setMotion() {}
+  dispose() { this.container.remove(); }
 
   // The light behind each thing (see buildHalos below).
   async halos(base, shapes, rings = {}) {

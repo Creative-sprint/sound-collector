@@ -13,14 +13,14 @@
 
       <header>
         <h1>The Sound Collector</h1>
-        <nav id="tabs">
-          <button data-tab="soundscape" class="on">Your soundscape</button>
-          <button data-tab="collection">Collection</button>
-        </nav>
-        <nav id="views" title="Switch between the game-like world and MoMA's own 3D scan of the canvas">
-          <button data-view="world" class="on">Gamescape</button>
-          <button data-view="moma">MoMA 3D model</button>
-        </nav>
+        <div class="mid">
+          <button id="togallery" title="Back to the gallery of artworks"><svg viewBox="0 0 16 16" width="13" height="13"><rect x="1.5" y="1.5" width="5.2" height="5.2" rx="1.2" fill="currentColor"/><rect x="9.3" y="1.5" width="5.2" height="5.2" rx="1.2" fill="currentColor"/><rect x="1.5" y="9.3" width="5.2" height="5.2" rx="1.2" fill="currentColor"/><rect x="9.3" y="9.3" width="5.2" height="5.2" rx="1.2" fill="currentColor"/></svg><span>Gallery</span></button>
+          <nav id="tabs">
+            <button data-tab="soundscape" class="on">Your soundscape</button>
+            <button data-tab="collection">Collection</button>
+          </nav>
+        </div>
+        <nav id="views" title="Switch between the 3D views of this painting"></nav>
       </header>
 
       <div id="hint"></div>
@@ -45,6 +45,17 @@
         <div id="songs"></div>
         <button id="keep">Add yours to the collection</button>
       </aside>
+
+      <!-- The gallery: a wall of artworks to drag around. The ones marked with a light can be stepped into. -->
+      <div id="gallery">
+        <div class="wall"></div>
+        <div class="top">
+          <h1>The Sound Collector</h1>
+          <p>Drag to look around. Step inside a painting marked with a light.</p>
+          <button id="toscan"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8V6a2 2 0 012-2h2M16 4h2a2 2 0 012 2v2M20 16v2a2 2 0 01-2 2h-2M8 20H6a2 2 0 01-2-2v-2"/><circle cx="12" cy="12" r="3.2"/></svg><span>Scan a painting</span></button>
+        </div>
+        <p id="opening"></p>
+      </div>
 
       <!-- The landing page: scan an artwork. -->
       <div id="scanner">

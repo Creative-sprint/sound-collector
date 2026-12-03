@@ -11,7 +11,8 @@
 const VIEWER = 'https://static.sketchfab.com/api/sketchfab-viewer-1.12.1.js';
 // The canvas in the model's own space, in metres: it lies in the X-Z plane
 // (X across, Z up), 92.1 cm by 73.7 cm, facing the viewer along -Y.
-const CANVAS = { x0: -0.4605, x1: 0.4605, top: 0.3426, bottom: -0.3944, y: 0.012 };
+// For The Starry Night: { x0: -0.4605, x1: 0.4605, top: 0.3426, bottom: -0.3944, y: 0.012 }. It is passed to load().
+let CANVAS = null;
 const at = (u, v) => [CANVAS.x0 + u * (CANVAS.x1 - CANVAS.x0), CANVAS.y, CANVAS.top + v * (CANVAS.bottom - CANVAS.top)];
 const mix = (a, b, k) => a.map((x, i) => x + (b[i] - x) * k);
 
@@ -25,8 +26,9 @@ export class MomaStage {
   }
 
   // uid: the model's id on Sketchfab. spots: { sound: [across, down, reach] } in the painting, 0 to 1.
-  async load(uid, spots) {
+  async load(uid, spots, canvas) {
     this.spots = spots;
+    CANVAS = canvas;
     const frame = (this.frame = document.createElement('iframe'));
     frame.className = 'moma3d';
     frame.setAttribute('allow', 'autoplay; fullscreen; xr-spatial-tracking');
@@ -90,6 +92,8 @@ export class MomaStage {
 
   enter() {}
   placeDots() {}
+  setMotion() {}
+  dispose() { this.api = null; this.container.remove(); }
   focus(sound, amount) { this.zoom.sound = sound ?? this.zoom.sound; this.zoom.want = Math.max(0, Math.min(1, amount)); }
 
   update(dt, levels, rate, awake) {
