@@ -161,7 +161,9 @@ export class Stage {
   // painting given as [u, v] (0-1 from the top left). Each is pinned to
   // whatever the painting's own viewpoint sees there, so it stays on its
   // object as you move.
-  placeDots(designs) {
+  // `only` narrows which of a sound's objects glow, to keep the light small:
+  // { sound: RegExp on the object's name, or 'anchor' for just the one object found at its place }.
+  placeDots(designs, only = {}) {
     const view = new THREE.PerspectiveCamera(this.baseFov, this.aspect, this.camera.near, this.camera.far);
     view.position.copy(this.home.position);
     view.quaternion.copy(this.home.quaternion);
@@ -178,10 +180,10 @@ export class Stage {
           if (h?.object.userData.sound === sound) hit = h;
         }
       }
-      if (hit) this.dots.push({ sound, point: hit.point.clone(), phase: Math.random() * 6.28 });
+      if (hit) this.dots.push({ sound, point: hit.point.clone(), name: hit.object.name.replace(/_ring_\d+$/, ''), phase: Math.random() * 6.28 });
     }
     this.camera = real;
-    this.setupGlow(Object.keys(designs));
+    this.setupGlow(Object.keys(designs), only);
   }
 
   // ---- the glow behind each thing that makes a sound ----
@@ -192,7 +194,7 @@ export class Stage {
   // is not, so the light seems to come from behind the thing and spill round
   // its outline.
 
-  setupGlow(sounds) {
+  setupGlow(sounds, only = {}) {
     this.glow = { level: new Map(sounds.map((id) => [id, { value: new THREE.Vector3() }])), list: [] };
     const made = new Map();
     const mask = (orig, uniform, key) => {
@@ -213,9 +215,12 @@ export class Stage {
     this.scene.traverse((o) => {
       if (!o.isMesh) return;
       const sound = o.userData.sound, uniform = this.glow.level.get(sound);
-      // The sky's glow is drawn round its two great swirls; its wind bands lie over everything, so they are left out.
-      const sky = sound?.endsWith('.sky');
-      if (sky && !/swirl/.test(o.name)) return this.glow.list.push({ mesh: o, hide: true });
+      // Of a sound made of many objects (the whole sky, eleven stars, the moon's
+      // rings) only the chosen one glows. The rest are left out of this picture
+      // altogether: they lie over one another and would smother it.
+      const rule = uniform && only[sound];
+      const chosen = !rule || (rule === 'anchor' ? o.name === this.dots.find((d) => d.sound === sound)?.name : rule.test(o.name));
+      if (!chosen) return this.glow.list.push({ mesh: o, hide: true });
       this.glow.list.push({ mesh: o, mask: uniform ? mask(o.material, uniform, `${sound}|${o.material.uuid}`) : mask(o.material, dark, `dark|${o.material.uuid}`) });
     });
     const target = () => new THREE.WebGLRenderTarget(4, 4, { depthBuffer: true });
@@ -233,7 +238,7 @@ export class Stage {
       uniforms: { soft: { value: null }, sharp: { value: null } }, vertexShader: vert, depthTest: false, depthWrite: false, transparent: true, blending: THREE.AdditiveBlending,
       // Red is how bright each thing glows; green marks where a glowing thing itself is. The light sits in a band
       // along the outer edge: none on the thing, and none deep inside it or in the gaps between its brushstrokes.
-      fragmentShader: 'uniform sampler2D soft; uniform sampler2D sharp; varying vec2 vUv; void main() { vec4 s = texture2D(soft, vUv); float g = s.r * (1.0 - smoothstep(0.42, 0.8, s.g)) * (1.0 - smoothstep(0.15, 0.85, texture2D(sharp, vUv).g)); gl_FragColor = vec4(vec3(1.0, 0.93, 0.74) * g * 1.5, 1.0); }',
+      fragmentShader: 'uniform sampler2D soft; uniform sampler2D sharp; varying vec2 vUv; void main() { vec4 s = texture2D(soft, vUv); float g = s.r * (1.0 - smoothstep(0.42, 0.8, s.g)) * (1.0 - smoothstep(0.15, 0.85, texture2D(sharp, vUv).g)); gl_FragColor = vec4(vec3(1.0, 0.93, 0.74) * g * 1.0, 1.0); }',
     });
     this.resize();
   }
@@ -251,8 +256,8 @@ export class Stage {
     // Blur it, across then down, three times over for a wide soft light.
     const pass = (material, to) => { g.quad.material = material; r.setRenderTarget(to); r.render(g.quad, g.cam); };
     let from = g.mask;
-    for (let i = 0; i < 3; i++) {
-      const reach = 1 + i * 1.3;
+    for (let i = 0; i < 2; i++) {
+      const reach = 1 + i * 0.7;
       g.blur.uniforms.src.value = from.texture; g.blur.uniforms.step.value.set(reach / g.a.width, 0); pass(g.blur, g.a);
       g.blur.uniforms.src.value = g.a.texture; g.blur.uniforms.step.value.set(0, reach / g.a.height); pass(g.blur, g.b);
       from = g.b;
@@ -581,7 +586,7 @@ export class Stage {
       const level = levels[dot.sound] ?? 0, lit = this.hovered === dot.sound ? 1 : 0;
       const breath = 0.5 + 0.5 * Math.sin(t * 1.6 + dot.phase);
       const shown = this.awake * (dot.sound === this.zoom.sound ? 1 : Math.max(0, 1 - this.zoom.now * 2.5));
-      this.glow?.level.get(dot.sound).value.set(shown * Math.min(1, 0.4 + 0.1 * breath + 0.6 * level + 0.4 * lit), shown > 0.02 ? 1 : 0, 0);
+      this.glow?.level.get(dot.sound).value.set(shown * Math.min(1, 0.34 + 0.08 * breath + 0.3 * level + 0.5 * lit), shown > 0.02 ? 1 : 0, 0);
     }
     this.bySound.forEach((materials, sound) => {
       const f = (this.flash.get(sound) ?? 0) * Math.exp(-dt * 6);

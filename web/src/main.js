@@ -318,15 +318,17 @@ async function buildStages() {
   const [u0, v0, u1, v1] = ART.flat.crop;
   stages.flat = new FlatStage(box('flat'), opts);
   await stages.flat.load(ART.flat, HOT.map((e) => ({ ...SOUNDS[id(e)], rare: false, spots: [[u0 + DOTS[e][0] * (u1 - u0), v0 + DOTS[e][1] * (v1 - v0), e === 'steeple' ? 0.03 : 0.055]] })));
-  // The light behind each thing follows its cut-out shape; the sky has a ring of light round its great swirl.
+  // The light behind each thing is kept small: the cypress and spire by their cut-out shapes; one swirl of the
+  // sky, one star and the moon itself by a ring of light.
   stages.flat.halos(`${BASE}/masks/starry-night`, {
-    [id('cypress')]: ['cypress'], [id('moon')]: ['moon'], [id('steeple')]: ['spire'], [id('stars')]: 'abcdefghijk'.split('').map((k) => `star_${k}`),
-  }, { [id('sky')]: [DOTS.sky[0], DOTS.sky[1], 0.085] });
+    [id('cypress')]: ['cypress'], [id('steeple')]: ['spire'],
+  }, { [id('sky')]: [DOTS.sky[0], DOTS.sky[1], 0.06], [id('stars')]: [0.35, 0.529, 0.045], [id('moon')]: [0.898, 0.162, 0.05] });
   showStage();
   // The 3D scene.
   const world = new Stage(box('world'), opts);
   if (await world.load(ART.scene)) {
-    world.placeDots(Object.fromEntries(HOT.map((e) => [id(e), DOTS[e]])));
+    // One swirl of the sky, one star and the moon itself glow, not the whole sky, every star or the moon's rings.
+    world.placeDots(Object.fromEntries(HOT.map((e) => [id(e), DOTS[e]])), { [id('sky')]: /^hs_sky_swirl_a/, [id('stars')]: 'anchor', [id('moon')]: /^hs_moon$/ });
     stages.world = world;
   } else {
     world.renderer.domElement.parentElement.remove();

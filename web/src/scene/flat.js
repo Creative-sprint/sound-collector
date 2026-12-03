@@ -76,7 +76,7 @@ export class FlatStage {
       }
       if (rings[sound]) {
         const [u, v, r] = rings[sound];
-        g.lineWidth = r * W * 0.3;
+        g.lineWidth = r * W * 0.22;
         g.strokeStyle = '#fff';
         g.beginPath(); g.arc(u * W, v * H, r * W, 0, Math.PI * 2); g.stroke();
       }
@@ -85,7 +85,7 @@ export class FlatStage {
       g.fillRect(0, 0, W, H);
       // Blurred by shrinking it and stretching it back, then the shape cut out of the middle.
       const out = sheet(), o = out.getContext('2d');
-      for (const k of rings[sound] ? [26, 40] : [14, 26]) {
+      for (const k of rings[sound] ? [22, 30] : [9, 15]) {
         const small = sheet(Math.ceil(W / k), Math.ceil(H / k));
         small.getContext('2d').drawImage(sharp, 0, 0, small.width, small.height);
         o.drawImage(small, 0, 0, W, H);
@@ -142,7 +142,7 @@ export class FlatStage {
     for (const h of this.glows ?? []) {
       const level = Math.min(1, levels[h.sound] ?? 0), lit = this.hovered === h.sound ? 1 : 0;
       const shown = (awake ? 1 : 0) * (h.sound === z.sound ? 1 : Math.max(0, 1 - z.now * 2.5));
-      h.el.style.opacity = (shown * Math.min(1, 0.4 + 0.07 * Math.sin(t * 1.6) + 0.45 * level + 0.35 * lit)).toFixed(3);
+      h.el.style.opacity = (shown * Math.min(1, 0.3 + 0.04 * Math.sin(t * 1.6) + 0.2 * level + 0.4 * lit)).toFixed(3);
     }
     // The other hotspots fade away while one is being visited.
     for (const s of this.spots) {
