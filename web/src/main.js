@@ -357,7 +357,8 @@ $('#pick').addEventListener('change', async (ev) => {
 });
 $('#skip').addEventListener('click', () => { wake(); enter(); });
 
-// Step into the painting: the brushstrokes gather, and everything plays at once.
+// Step into the painting: it is there, whole, from the first moment, and everything plays at once.
+// (The scene's "brushstrokes gathering" opening is deliberately not played.)
 let ready;
 async function enter() {
   if (state.phase === 'in') return;
@@ -366,7 +367,6 @@ async function enter() {
   $('#scanner').classList.add('gone');
   document.body.classList.remove('scanning');
   await Promise.all([wake(), ready]);
-  stages.world?.enter();
   await playSong('mine');
   setTimeout(() => { if (state.focus.amount < 0.05 && state.tab === 'soundscape') coach('Turn the crank to step closer'); }, 5000);
 }
