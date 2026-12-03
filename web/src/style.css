@@ -36,7 +36,14 @@ header h1 { margin: 0; font-size: 1rem; font-weight: 700; letter-spacing: 0.01em
 #tabs { display: flex; gap: 0.2rem; padding: 0.2rem; border-radius: 999px; background: var(--glass); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
 #tabs button { padding: 0.42em 1.1em; border-radius: 999px; font-size: 0.92rem; color: rgba(255, 255, 255, 0.78); white-space: nowrap; }
 #tabs button.on { background: #fff; color: #1d2b52; font-weight: 500; }
-#original { justify-self: end; display: flex; align-items: center; gap: 0.45em; font-size: 0.92rem; text-shadow: 0 1px 8px rgba(0, 0, 0, 0.5); white-space: nowrap; }
+/* The switch between the two views of the painting. */
+#views { justify-self: end; display: flex; gap: 0.15rem; padding: 0.18rem; border-radius: 999px; background: var(--glass); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
+#views button { padding: 0.36em 0.95em; border-radius: 999px; font-size: 0.84rem; color: rgba(255, 255, 255, 0.78); white-space: nowrap; }
+#views button.on { background: #fff; color: #1d2b52; font-weight: 500; }
+/* MoMA's model in Sketchfab's viewer, and the sheet of light laid over its canvas. */
+.moma3d { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+.sheet { position: absolute; left: 0; top: 0; transform-origin: 0 0; pointer-events: none; visibility: hidden; }
+.sheet .halo { position: absolute; inset: 0; width: 100%; height: 100%; }
 body.scanning header, body.scanning #panel, body.scanning #coach { opacity: 0; pointer-events: none; }
 
 #hint { position: absolute; left: 0; top: 0; z-index: 5; white-space: nowrap; background: rgba(10, 14, 30, 0.6); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); border-radius: 999px; padding: 0.25em 0.9em; font-size: 0.82rem; pointer-events: none; opacity: 0; transition: opacity 0.15s; }
@@ -123,7 +130,8 @@ body.scanning header, body.scanning #panel, body.scanning #coach { opacity: 0; p
 @media (max-height: 480px) {
   header { padding-bottom: 0.8rem; }
   header h1 { font-size: 0.85rem; }
-  #tabs button, #original { font-size: 0.8rem; }
+  #tabs button { font-size: 0.8rem; }
+  #views button { font-size: 0.72rem; }
   #panel, #collection { top: 3.4rem; }
   #collection { bottom: 0.8rem; width: min(15rem, 40vw); padding: 0.8rem 0.9rem 0.7rem; }
   #panel { width: min(17rem, 44vw); padding: 0.5rem 0.6rem 0.6rem; max-height: calc(100% - 4rem); }
@@ -152,3 +160,7 @@ body.scanning header, body.scanning #panel, body.scanning #coach { opacity: 0; p
   #collection { height: 46vh; }
   #panel { max-height: 60vh; }
 }
+
+body.view-moma header h1 { visibility: hidden; }
+body.view-moma header { background: none; pointer-events: none; }
+body.view-moma header nav { pointer-events: auto; }

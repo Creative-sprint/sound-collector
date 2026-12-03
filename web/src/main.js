@@ -5,7 +5,7 @@
 //   3. Turning the crank (or scrolling, or clicking a hotspot) steps towards one
 //      thing: the cypress by default. Close up, everything else falls silent and
 //      a panel opens for that one sound: pause, volume, and three sounds to choose from.
-//   4. "Collection" plays what other visitors made. "See original" swaps the 3D
+//   4. "Collection" plays what other visitors made. The switch at the top right swaps the 3D
 //      scene for the painting as it hangs.
 
 import { ARTWORKS, SOUNDS, BASE } from './data/catalog.js';
@@ -14,6 +14,7 @@ import { Player } from './audio/player.js';
 import { Scape } from './audio/scape.js';
 import { Stage } from './scene/stage.js';
 import { FlatStage } from './scene/flat.js';
+import { MomaStage } from './scene/moma3d.js';
 
 const $ = (sel) => document.querySelector(sel);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -29,6 +30,8 @@ const id = (element) => `starry-night.${element}`;
 // The village has no hotspot: it is heard in the music (the heartbeat and a far-off dog) but is not visited.
 const DOTS = { sky: [0.5, 0.37], cypress: [0.21, 0.71], stars: [0.345, 0.525], moon: [0.87, 0.165], steeple: [0.568, 0.8] };
 const HOT = Object.keys(DOTS);
+// How far from each place a click on MoMA's model still counts, as a fraction of the painting's width.
+const REACH = { sky: 0.13, cypress: 0.12, stars: 0.07, moon: 0.09, steeple: 0.05 };
 
 // The three sounds on offer for each thing. `draw` is the moving picture beside it,
 // from the animation legend: wave (wind and the like: a sine wave whose height follows
@@ -77,11 +80,11 @@ const NEAR = 0.55, FAR = 0.3;     // how far in before a sound is heard alone, a
 const engine = new Engine();
 const player = new Player(engine);
 const scape = new Scape(engine);
-const stages = { world: null, flat: null };
+const stages = { world: null, flat: null, moma: null };
 const state = {
   phase: 'scan',                  // scan | in
   tab: 'soundscape',              // soundscape | collection
-  flat: false,                    // showing the painting as it hangs, not the 3D scene
+  view: 'world',                  // world (the Gamescape) | moma (MoMA's own 3D model of the canvas)
   mix: load('sc.mix', {}),        // element -> { pick: 0-2 (which of its three sounds), gain }
   focus: { element: null, amount: 0 },
   alone: null,                    // the element being heard on its own
@@ -96,7 +99,14 @@ const voiceOf = (e) => VOICES[e][state.mix[e].pick];
 // The band as the audio code wants it.
 const members = () => ELEMENTS.map((e) => ({ sound: id(e), variant: voiceOf(e).v, gain: state.mix[e].gain, muted: false, solo: false }));
 const voicing = (players) => Object.fromEntries(players.map((p) => [p.sound.split('.')[1], p.variant]));
-const stage = () => (state.flat || !stages.world ? stages.flat : stages.world);
+const stage = () => stages[kindShown()];
+
+// The light behind each thing on the flat painting and on MoMA's model, kept small: the cypress and spire by
+// their cut-out shapes; one swirl of the sky, one star and the moon itself by a ring of light.
+const HALOS = [
+  { [id('cypress')]: ['cypress'], [id('steeple')]: ['spire'] },
+  { [id('sky')]: [DOTS.sky[0], DOTS.sky[1], 0.06], [id('stars')]: [0.35, 0.529, 0.045], [id('moon')]: [0.898, 0.162, 0.05] },
+];
 
 // ---------- sound ----------
 
@@ -292,16 +302,45 @@ function setTab(tab) {
 }
 $('#tabs').addEventListener('click', (ev) => { if (ev.target.dataset.tab) setTab(ev.target.dataset.tab); });
 
-// "See original": the painting as it hangs, in place of the 3D scene.
-$('#original').addEventListener('click', () => {
-  if (!stages.world) return;
-  state.flat = !state.flat;
+// The two views: the Gamescape (the Blender world) and MoMA's own 3D model of
+// the canvas. MoMA's model is fetched the first time it is asked for. If it
+// cannot be reached, the painting is shown flat in its place.
+const MOMA_MODEL = '756b03a918544497b7a4ba644e37550b'; // The Starry Night, by The Museum of Modern Art, on Sketchfab
+let momaAsked = null;
+async function setView(view) {
+  if (view === 'moma' && !momaAsked) {
+    toast("Fetching MoMA's 3D model…");
+    const box = document.createElement('div');
+    box.className = 'stagebox';
+    box.dataset.kind = 'moma';
+    $('#stages').appendChild(box);
+    const stageM = new MomaStage(box, { onTap });
+    momaAsked = stageM.load(MOMA_MODEL, Object.fromEntries(HOT.map((e) => [id(e), [...DOTS[e], REACH[e]]])), [`${BASE}/masks/starry-night`, ...HALOS]).then((ok) => {
+      if (ok) { stages.moma = stageM; stageM.focus(state.focus.element && id(state.focus.element), state.focus.amount); }
+      else { box.remove(); toast("MoMA's model could not be reached. Showing the painting flat."); }
+    });
+  }
+  state.view = view;
+  document.querySelectorAll('#views button').forEach((b) => b.classList.toggle('on', b.dataset.view === view));
   showStage();
-});
+  if (view === 'moma') { await momaAsked; showStage(); }
+}
+$('#views').addEventListener('click', (ev) => { if (ev.target.dataset.view) setView(ev.target.dataset.view); });
+// Which picture is on screen: the world, MoMA's model, or the flat painting standing in for either.
+const kindShown = () => (state.view === 'moma' ? (stages.moma ? 'moma' : 'flat') : stages.world ? 'world' : 'flat');
 function showStage() {
-  document.querySelectorAll('.stagebox').forEach((b) => b.classList.toggle('active', (b.dataset.kind === 'flat') === (state.flat || !stages.world)));
-  $('#original span').textContent = state.flat ? 'See in 3D' : 'See original';
-  $('#original').hidden = !stages.world;
+  const kind = kindShown();
+  document.querySelectorAll('.stagebox').forEach((b) => b.classList.toggle('active', b.dataset.kind === kind));
+  // Sketchfab's viewer shows the model's title and the museum's name at the top left, where our own name sits.
+  document.body.classList.toggle('view-moma', kind === 'moma');
+}
+
+// While one thing is being visited, a click anywhere else goes back to the whole painting.
+function onTap(sound) {
+  const e = sound?.split('.')[1] ?? null;
+  if (state.tab !== 'soundscape') return;
+  if (state.focus.amount > 0.02) { if (e !== state.focus.element) stepBack(); }
+  else if (HOT.includes(e)) setFocus(e, 1);
 }
 
 // ---------- the painting ----------
@@ -309,13 +348,7 @@ function showStage() {
 async function buildStages() {
   const opts = {
     // Only things with a hotspot can be visited, and only one at a time.
-    // While one thing is being visited, a click anywhere else goes back to the whole painting.
-    onTap: (sound) => {
-      const e = sound?.split('.')[1] ?? null;
-      if (state.tab !== 'soundscape') return;
-      if (state.focus.amount > 0.02) { if (e !== state.focus.element) stepBack(); }
-      else if (HOT.includes(e)) setFocus(e, 1);
-    },
+    onTap,
     onHover: (sound) => { const e = sound?.split('.')[1]; state.hover = HOT.includes(e) ? e : null; hint(state.hover && state.focus.amount < 0.02 ? SOUNDS[sound].label : ''); },
     onWheel: (dy) => crank(-dy * 0.0016),
   };
@@ -326,9 +359,7 @@ async function buildStages() {
   await stages.flat.load(ART.flat, HOT.map((e) => ({ ...SOUNDS[id(e)], rare: false, spots: [[u0 + DOTS[e][0] * (u1 - u0), v0 + DOTS[e][1] * (v1 - v0), e === 'steeple' ? 0.03 : 0.055]] })));
   // The light behind each thing is kept small: the cypress and spire by their cut-out shapes; one swirl of the
   // sky, one star and the moon itself by a ring of light.
-  stages.flat.halos(`${BASE}/masks/starry-night`, {
-    [id('cypress')]: ['cypress'], [id('steeple')]: ['spire'],
-  }, { [id('sky')]: [DOTS.sky[0], DOTS.sky[1], 0.06], [id('stars')]: [0.35, 0.529, 0.045], [id('moon')]: [0.898, 0.162, 0.05] });
+  stages.flat.halos(`${BASE}/masks/starry-night`, ...HALOS);
   showStage();
   // The 3D scene.
   const world = new Stage(box('world'), opts);
