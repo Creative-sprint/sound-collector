@@ -1,0 +1,607 @@
+[
+ {
+  "id": "lullaby",
+  "title": "Lullaby",
+  "maker": null,
+  "default": true,
+  "artwork": "starry-night",
+  "voices": {
+   "sky": {
+    "layer": "nature",
+    "count": 4,
+    "usual": 0
+   },
+   "cypress": {
+    "layer": "nature",
+    "count": 3,
+    "usual": 0
+   },
+   "stars": {
+    "layer": "music",
+    "count": 4,
+    "usual": 1
+   },
+   "moon": {
+    "layer": "music",
+    "count": 3,
+    "usual": 0
+   },
+   "steeple": {
+    "layer": "nature",
+    "count": 3,
+    "usual": 0
+   },
+   "village": {
+    "layer": "nature",
+    "count": 3,
+    "usual": 0
+   }
+  },
+  "seconds": 77,
+  "stems": [
+   {
+    "element": "sky",
+    "layer": "nature",
+    "variant": 0,
+    "file": "/tracks/lullaby/sky-nature@0.m4a"
+   },
+   {
+    "element": "cypress",
+    "layer": "nature",
+    "variant": 0,
+    "file": "/tracks/lullaby/cypress-nature@0.m4a"
+   },
+   {
+    "element": "moon",
+    "layer": "music",
+    "variant": 0,
+    "file": "/tracks/lullaby/moon-music@0.m4a"
+   },
+   {
+    "element": "cypress",
+    "layer": "music",
+    "file": "/tracks/lullaby/cypress-music.m4a"
+   },
+   {
+    "element": "village",
+    "layer": "music",
+    "file": "/tracks/lullaby/village-music.m4a"
+   },
+   {
+    "element": "stars",
+    "layer": "music",
+    "variant": 1,
+    "file": "/tracks/lullaby/stars-music@1.m4a"
+   },
+   {
+    "element": "steeple",
+    "layer": "nature",
+    "variant": 0,
+    "file": "/tracks/lullaby/steeple-nature@0.m4a"
+   },
+   {
+    "element": "village",
+    "layer": "nature",
+    "variant": 0,
+    "file": "/tracks/lullaby/village-nature@0.m4a"
+   },
+   {
+    "element": "sky",
+    "layer": "nature",
+    "variant": 1,
+    "file": "/tracks/lullaby/sky-nature@1.m4a"
+   },
+   {
+    "element": "sky",
+    "layer": "nature",
+    "variant": 2,
+    "file": "/tracks/lullaby/sky-nature@2.m4a"
+   },
+   {
+    "element": "sky",
+    "layer": "nature",
+    "variant": 3,
+    "file": "/tracks/lullaby/sky-nature@3.m4a"
+   },
+   {
+    "element": "cypress",
+    "layer": "nature",
+    "variant": 1,
+    "file": "/tracks/lullaby/cypress-nature@1.m4a"
+   },
+   {
+    "element": "cypress",
+    "layer": "nature",
+    "variant": 2,
+    "file": "/tracks/lullaby/cypress-nature@2.m4a"
+   },
+   {
+    "element": "stars",
+    "layer": "music",
+    "variant": 0,
+    "file": "/tracks/lullaby/stars-music@0.m4a"
+   },
+   {
+    "element": "stars",
+    "layer": "music",
+    "variant": 2,
+    "file": "/tracks/lullaby/stars-music@2.m4a"
+   },
+   {
+    "element": "stars",
+    "layer": "music",
+    "variant": 3,
+    "file": "/tracks/lullaby/stars-music@3.m4a"
+   },
+   {
+    "element": "moon",
+    "layer": "music",
+    "variant": 1,
+    "file": "/tracks/lullaby/moon-music@1.m4a"
+   },
+   {
+    "element": "moon",
+    "layer": "music",
+    "variant": 2,
+    "file": "/tracks/lullaby/moon-music@2.m4a"
+   },
+   {
+    "element": "steeple",
+    "layer": "nature",
+    "variant": 1,
+    "file": "/tracks/lullaby/steeple-nature@1.m4a"
+   },
+   {
+    "element": "steeple",
+    "layer": "nature",
+    "variant": 2,
+    "file": "/tracks/lullaby/steeple-nature@2.m4a"
+   },
+   {
+    "element": "village",
+    "layer": "nature",
+    "variant": 1,
+    "file": "/tracks/lullaby/village-nature@1.m4a"
+   },
+   {
+    "element": "village",
+    "layer": "nature",
+    "variant": 2,
+    "file": "/tracks/lullaby/village-nature@2.m4a"
+   }
+  ]
+ },
+ {
+  "id": "night-wind",
+  "title": "Night Wind",
+  "maker": "collected by a visitor this morning",
+  "default": false,
+  "artwork": "starry-night",
+  "voices": null,
+  "seconds": 85,
+  "stems": [
+   {
+    "element": "sky",
+    "layer": "nature",
+    "file": "/tracks/night-wind/sky-nature.m4a"
+   },
+   {
+    "element": "cypress",
+    "layer": "nature",
+    "file": "/tracks/night-wind/cypress-nature.m4a"
+   },
+   {
+    "element": "moon",
+    "layer": "music",
+    "file": "/tracks/night-wind/moon-music.m4a"
+   },
+   {
+    "element": "cypress",
+    "layer": "music",
+    "file": "/tracks/night-wind/cypress-music.m4a"
+   },
+   {
+    "element": "sky",
+    "layer": "music",
+    "file": "/tracks/night-wind/sky-music.m4a"
+   },
+   {
+    "element": "stars",
+    "layer": "music",
+    "file": "/tracks/night-wind/stars-music.m4a"
+   },
+   {
+    "element": "steeple",
+    "layer": "nature",
+    "file": "/tracks/night-wind/steeple-nature.m4a"
+   },
+   {
+    "element": "village",
+    "layer": "nature",
+    "file": "/tracks/night-wind/village-nature.m4a"
+   }
+  ]
+ },
+ {
+  "id": "dreamers-walk",
+  "title": "The Dreamer's Walk",
+  "maker": "collected by a visitor yesterday",
+  "default": false,
+  "artwork": "starry-night",
+  "voices": null,
+  "seconds": 71.67,
+  "stems": [
+   {
+    "element": "sky",
+    "layer": "nature",
+    "file": "/tracks/dreamers-walk/sky-nature.m4a"
+   },
+   {
+    "element": "cypress",
+    "layer": "nature",
+    "file": "/tracks/dreamers-walk/cypress-nature.m4a"
+   },
+   {
+    "element": "moon",
+    "layer": "music",
+    "file": "/tracks/dreamers-walk/moon-music.m4a"
+   },
+   {
+    "element": "stars",
+    "layer": "music",
+    "file": "/tracks/dreamers-walk/stars-music.m4a"
+   },
+   {
+    "element": "cypress",
+    "layer": "music",
+    "file": "/tracks/dreamers-walk/cypress-music.m4a"
+   },
+   {
+    "element": "village",
+    "layer": "music",
+    "file": "/tracks/dreamers-walk/village-music.m4a"
+   },
+   {
+    "element": "steeple",
+    "layer": "music",
+    "file": "/tracks/dreamers-walk/steeple-music.m4a"
+   },
+   {
+    "element": "steeple",
+    "layer": "nature",
+    "file": "/tracks/dreamers-walk/steeple-nature.m4a"
+   },
+   {
+    "element": "village",
+    "layer": "nature",
+    "file": "/tracks/dreamers-walk/village-nature.m4a"
+   }
+  ]
+ },
+ {
+  "id": "nocturne",
+  "title": "Nocturne",
+  "maker": "collected by a visitor last week",
+  "default": false,
+  "artwork": "starry-night",
+  "voices": null,
+  "seconds": 78.08,
+  "stems": [
+   {
+    "element": "sky",
+    "layer": "nature",
+    "file": "/tracks/nocturne/sky-nature.m4a"
+   },
+   {
+    "element": "cypress",
+    "layer": "nature",
+    "file": "/tracks/nocturne/cypress-nature.m4a"
+   },
+   {
+    "element": "moon",
+    "layer": "music",
+    "file": "/tracks/nocturne/moon-music.m4a"
+   },
+   {
+    "element": "village",
+    "layer": "music",
+    "file": "/tracks/nocturne/village-music.m4a"
+   },
+   {
+    "element": "cypress",
+    "layer": "music",
+    "file": "/tracks/nocturne/cypress-music.m4a"
+   },
+   {
+    "element": "stars",
+    "layer": "music",
+    "file": "/tracks/nocturne/stars-music.m4a"
+   },
+   {
+    "element": "steeple",
+    "layer": "nature",
+    "file": "/tracks/nocturne/steeple-nature.m4a"
+   },
+   {
+    "element": "village",
+    "layer": "nature",
+    "file": "/tracks/nocturne/village-nature.m4a"
+   }
+  ]
+ },
+ {
+  "id": "the-gathering",
+  "title": "The Gathering",
+  "maker": null,
+  "default": true,
+  "artwork": "the-dream",
+  "seconds": 77,
+  "stems": [
+   {
+    "element": "leaves",
+    "layer": "nature",
+    "file": "/tracks/the-gathering/leaves-nature.m4a"
+   },
+   {
+    "element": "moon",
+    "layer": "nature",
+    "file": "/tracks/the-gathering/moon-nature.m4a"
+   },
+   {
+    "element": "dreamer",
+    "layer": "nature",
+    "file": "/tracks/the-gathering/dreamer-nature.m4a"
+   },
+   {
+    "element": "birds",
+    "layer": "nature",
+    "file": "/tracks/the-gathering/birds-nature.m4a"
+   },
+   {
+    "element": "moon",
+    "layer": "music",
+    "file": "/tracks/the-gathering/moon-music.m4a"
+   },
+   {
+    "element": "lotus",
+    "layer": "music",
+    "file": "/tracks/the-gathering/lotus-music.m4a"
+   },
+   {
+    "element": "elephant",
+    "layer": "music",
+    "file": "/tracks/the-gathering/elephant-music.m4a"
+   },
+   {
+    "element": "snake",
+    "layer": "music",
+    "file": "/tracks/the-gathering/snake-music.m4a"
+   },
+   {
+    "element": "lions",
+    "layer": "music",
+    "file": "/tracks/the-gathering/lions-music.m4a"
+   },
+   {
+    "element": "monkeys",
+    "layer": "music",
+    "file": "/tracks/the-gathering/monkeys-music.m4a"
+   },
+   {
+    "element": "flute",
+    "layer": "music",
+    "file": "/tracks/the-gathering/flute-music.m4a"
+   }
+  ]
+ },
+ {
+  "id": "charmers-song",
+  "title": "The Charmer's Song",
+  "maker": "collected by a visitor this afternoon",
+  "default": false,
+  "artwork": "the-dream",
+  "seconds": 77.73,
+  "stems": [
+   {
+    "element": "leaves",
+    "layer": "nature",
+    "file": "/tracks/charmers-song/leaves-nature.m4a"
+   },
+   {
+    "element": "moon",
+    "layer": "nature",
+    "file": "/tracks/charmers-song/moon-nature.m4a"
+   },
+   {
+    "element": "dreamer",
+    "layer": "nature",
+    "file": "/tracks/charmers-song/dreamer-nature.m4a"
+   },
+   {
+    "element": "birds",
+    "layer": "nature",
+    "file": "/tracks/charmers-song/birds-nature.m4a"
+   },
+   {
+    "element": "moon",
+    "layer": "music",
+    "file": "/tracks/charmers-song/moon-music.m4a"
+   },
+   {
+    "element": "lotus",
+    "layer": "music",
+    "file": "/tracks/charmers-song/lotus-music.m4a"
+   },
+   {
+    "element": "elephant",
+    "layer": "music",
+    "file": "/tracks/charmers-song/elephant-music.m4a"
+   },
+   {
+    "element": "lions",
+    "layer": "music",
+    "file": "/tracks/charmers-song/lions-music.m4a"
+   },
+   {
+    "element": "snake",
+    "layer": "music",
+    "file": "/tracks/charmers-song/snake-music.m4a"
+   },
+   {
+    "element": "monkeys",
+    "layer": "music",
+    "file": "/tracks/charmers-song/monkeys-music.m4a"
+   },
+   {
+    "element": "flute",
+    "layer": "music",
+    "file": "/tracks/charmers-song/flute-music.m4a"
+   },
+   {
+    "element": "dreamer",
+    "layer": "music",
+    "file": "/tracks/charmers-song/dreamer-music.m4a"
+   }
+  ]
+ },
+ {
+  "id": "moonlit-garden",
+  "title": "Moonlit Garden",
+  "maker": "collected by a visitor last night",
+  "default": false,
+  "artwork": "the-dream",
+  "seconds": 89,
+  "stems": [
+   {
+    "element": "leaves",
+    "layer": "nature",
+    "file": "/tracks/moonlit-garden/leaves-nature.m4a"
+   },
+   {
+    "element": "moon",
+    "layer": "nature",
+    "file": "/tracks/moonlit-garden/moon-nature.m4a"
+   },
+   {
+    "element": "dreamer",
+    "layer": "nature",
+    "file": "/tracks/moonlit-garden/dreamer-nature.m4a"
+   },
+   {
+    "element": "birds",
+    "layer": "nature",
+    "file": "/tracks/moonlit-garden/birds-nature.m4a"
+   },
+   {
+    "element": "moon",
+    "layer": "music",
+    "file": "/tracks/moonlit-garden/moon-music.m4a"
+   },
+   {
+    "element": "elephant",
+    "layer": "music",
+    "file": "/tracks/moonlit-garden/elephant-music.m4a"
+   },
+   {
+    "element": "flute",
+    "layer": "music",
+    "file": "/tracks/moonlit-garden/flute-music.m4a"
+   },
+   {
+    "element": "snake",
+    "layer": "music",
+    "file": "/tracks/moonlit-garden/snake-music.m4a"
+   },
+   {
+    "element": "lions",
+    "layer": "music",
+    "file": "/tracks/moonlit-garden/lions-music.m4a"
+   },
+   {
+    "element": "monkeys",
+    "layer": "music",
+    "file": "/tracks/moonlit-garden/monkeys-music.m4a"
+   },
+   {
+    "element": "lotus",
+    "layer": "music",
+    "file": "/tracks/moonlit-garden/lotus-music.m4a"
+   },
+   {
+    "element": "dreamer",
+    "layer": "music",
+    "file": "/tracks/moonlit-garden/dreamer-music.m4a"
+   }
+  ]
+ },
+ {
+  "id": "jungle-lullaby",
+  "title": "Jungle Lullaby",
+  "maker": "collected by a visitor on Sunday",
+  "default": false,
+  "artwork": "the-dream",
+  "seconds": 75.56,
+  "stems": [
+   {
+    "element": "leaves",
+    "layer": "nature",
+    "file": "/tracks/jungle-lullaby/leaves-nature.m4a"
+   },
+   {
+    "element": "moon",
+    "layer": "nature",
+    "file": "/tracks/jungle-lullaby/moon-nature.m4a"
+   },
+   {
+    "element": "dreamer",
+    "layer": "nature",
+    "file": "/tracks/jungle-lullaby/dreamer-nature.m4a"
+   },
+   {
+    "element": "birds",
+    "layer": "nature",
+    "file": "/tracks/jungle-lullaby/birds-nature.m4a"
+   },
+   {
+    "element": "moon",
+    "layer": "music",
+    "file": "/tracks/jungle-lullaby/moon-music.m4a"
+   },
+   {
+    "element": "lotus",
+    "layer": "music",
+    "file": "/tracks/jungle-lullaby/lotus-music.m4a"
+   },
+   {
+    "element": "elephant",
+    "layer": "music",
+    "file": "/tracks/jungle-lullaby/elephant-music.m4a"
+   },
+   {
+    "element": "lions",
+    "layer": "music",
+    "file": "/tracks/jungle-lullaby/lions-music.m4a"
+   },
+   {
+    "element": "snake",
+    "layer": "music",
+    "file": "/tracks/jungle-lullaby/snake-music.m4a"
+   },
+   {
+    "element": "monkeys",
+    "layer": "music",
+    "file": "/tracks/jungle-lullaby/monkeys-music.m4a"
+   },
+   {
+    "element": "flute",
+    "layer": "music",
+    "file": "/tracks/jungle-lullaby/flute-music.m4a"
+   },
+   {
+    "element": "dreamer",
+    "layer": "music",
+    "file": "/tracks/jungle-lullaby/dreamer-music.m4a"
+   }
+  ]
+ }
+]

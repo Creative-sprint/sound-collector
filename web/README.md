@@ -1,0 +1,30 @@
+# The Sound Collector — web app
+
+Run it:
+
+    cd ~/moma/web
+    npm run dev
+
+then open http://localhost:5173 in Chrome.
+
+What to read: `../PLAN.md` (the design), `../CONTRACT.md` (the agreement with the Blender session).
+
+Where to change how it sounds:
+
+- `tools/compose.mjs` — the Starry Night symphonies (Lullaby is the default). After editing, run `node tools/compose.mjs`: it rewrites the stems in `public/tracks/` and the full mixes in `../audio-drafts/`.
+- `tools/compose-dream.mjs` — four draft symphonies for The Dream. It only writes full mixes to `../audio-drafts/the-dream/`; nothing is in the app until one is chosen. Shared instruments live in `tools/kit.mjs`.
+- `src/data/catalog.js` — elements, notes, and the shortlist of click sounds for each.
+- `src/audio/synth.js` — how each kind of click sound is made.
+
+The album, the popularity counts and passed-on symphonies are kept in the browser. To start fresh, run `localStorage.clear()` in the browser console and reload.
+
+## Scanner and keys
+
+`.env` (never shared) holds `ANTHROPIC_API_KEY` and `MOMA_API_TOKEN`. They are read only by the dev server (`server/scan.mjs`), so the scanner works under `npm run dev` or `npm run preview`, not from static files. Each scan is one Claude request.
+
+## Where things are now
+
+- `src/main.js`: the guide (search for "the guide"), the collection tray, the studio, the scanner.
+- `src/audio/scape.js`: collected sounds played together without music.
+- `src/audio/player.js`: the symphony from stems, with voice swapping and loudness presets (`SHAPES`).
+- `src/data/library.js`: the shared sound library by tag.

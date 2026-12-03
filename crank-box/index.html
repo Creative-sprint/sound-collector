@@ -1,0 +1,544 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Crank Box Build Plan</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Libre+Franklin:wght@400;500;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday maker build sheet: warm, exact, sized to a two-day hackathon with the parts in hand
+   IDEA a wooden music box's assembly sheet, drawn over Monet's lily pond
+   PICTURE cutaway of the box; the round display is the crank's hub and spins with it, Bluetooth arcs to phone and speaker
+   COLOUR pond teal field, white pages, wood and brass in drawings, lily pink for numbers and must-buys
+   TYPE Libre Franklin 800 titles, Libre Franklin text, JetBrains Mono code
+   LAYOUT laptop: title row, full-width drawing, live crank strip, then shopping list first; phone: stacked in that order */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#111618);--ink:light-dark(#16191a,#eef1ef);--mute:light-dark(#5a6366,#a7b1b2);--line:light-dark(#dfe5e4,#2b3436);--pond:light-dark(#1f4c54,#10292e);--pond2:light-dark(#2d6a72,#1b3d43);--lily:light-dark(#c9406a,#f07ea0);--card:light-dark(#f3f7f6,#182022);--tealtxt:light-dark(#22646c,#7fc0c6)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:24px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Libre Franklin",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-weight:800;letter-spacing:-.02em;line-height:1.05;text-wrap:balance;margin:0}
+h1{font-size:clamp(32px,4.6vw,50px)}
+h2{font-size:clamp(26px,3.2vw,36px);margin-bottom:10px}
+h3{font-size:19px;letter-spacing:-.01em;line-height:1.2}
+p{margin:0 0 12px;max-width:68ch}
+a{color:inherit;text-underline-offset:3px}
+.band{padding-block:clamp(28px,4vw,60px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.hero{background:var(--pond);color:#f3f7f5}
+.hero .lede{color:#cfe2df;font-size:17px}
+.top{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:16px 48px;align-items:end;margin-bottom:12px}
+.top p{margin:0}
+.fig svg{display:block;width:100%;height:auto}
+svg text{font-family:"Libre Franklin",sans-serif}
+.lab{font-size:15px;fill:#f3f7f5;font-weight:500}
+.lab .sm{font-size:13px;fill:#cfe2df;font-weight:400}
+.lead{stroke:#cfe2df;stroke-width:1.2;fill:none;opacity:.7}
+.num circle{fill:#c9406a}
+.num text{fill:#fff;font-size:14px;font-weight:800;text-anchor:middle}
+.key{display:grid;grid-template-columns:repeat(auto-fit,minmax(14em,1fr));gap:6px 20px;list-style:none;padding:0;margin:8px 0 0;color:#d9e8e5;font-size:15px}
+.key b{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;background:#c9406a;color:#fff;font-size:12px;margin-right:8px}
+.sim{display:grid;grid-template-columns:minmax(0,1.3fr) repeat(3,minmax(0,.6fr));gap:14px 24px;align-items:center;margin-top:22px;padding:16px 20px;background:var(--pond2);border-radius:14px}
+.sim label{font-weight:700;display:block;margin-bottom:4px}
+.sim .v{font-size:28px;font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap}
+.sim .k{font-size:13px;color:#cfe2df}
+#stream{grid-column:1/-1;font:600 15px/1 "JetBrains Mono",monospace;color:#f7d9e2;white-space:nowrap;overflow:hidden;height:22px}
+input[type=range]{width:100%;height:44px;background:transparent;accent-color:#f07ea0;cursor:pointer}
+.nav{display:flex;gap:8px;overflow-x:auto;margin-top:22px;padding-bottom:2px}
+.nav a{flex:none;text-decoration:none;padding:8px 14px;border-radius:99px;background:rgba(255,255,255,.1);color:#f3f7f5;font-weight:500;font-size:15px}
+.nav a:hover,.nav a:focus-visible{background:#c9406a;outline:none}
+section{border-top:1px solid var(--line)}
+.intro{color:var(--mute);margin-bottom:22px}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px 48px}
+.must{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-bottom:28px}
+.buy{border-radius:14px;padding:18px;border:1px solid var(--line);background:var(--card)}
+.buy.hot{border:2px solid var(--lily)}
+.buy .tag{display:inline-block;font-size:13px;font-weight:700;color:#fff;background:#c9406a;border-radius:99px;padding:2px 10px;margin-bottom:10px}
+.buy .tag.alt{background:var(--pond2)}
+.buy .tag.opt{background:transparent;color:var(--mute);border:1px solid var(--line)}
+.buy ul{margin:8px 0 0;padding-left:18px;font-size:15px}
+.buy li{margin-bottom:6px}
+.price{font-weight:800;white-space:nowrap}
+.lane{display:flex;flex-wrap:wrap;align-items:stretch;list-style:none;padding:0;margin:0 0 14px}
+.lane li{display:flex;align-items:center}
+.st{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 14px;min-width:9.5em;max-width:13em}
+.st b{display:block;font-size:15px}
+.st span{font-size:13px;color:var(--mute)}
+.st.hot{background:var(--pond);color:#fff;border-color:var(--pond)}
+.st.hot span{color:#cfe2df}
+.arr{font-size:13px;color:var(--lily);font-weight:700;padding:4px 10px;white-space:nowrap}
+.arr::after{content:" →"}
+.lname{font-weight:700;font-size:15px;margin:0 0 8px;color:var(--mute)}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th{text-align:left;font-size:13px;color:var(--mute);font-weight:700;border-bottom:2px solid var(--ink);padding:8px 10px 8px 0}
+td{border-bottom:1px solid var(--line);padding:10px 10px 10px 0;vertical-align:top}
+.v-core{color:#1f8a5b;font-weight:700;white-space:nowrap}
+.v-opt{color:var(--tealtxt);font-weight:700;white-space:nowrap}
+.v-no{color:var(--lily);font-weight:700;white-space:nowrap}
+.prints{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.pc{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px}
+.pc svg{width:100%;height:120px;display:block;margin-bottom:10px}
+.pc dl{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:2px 12px;margin:8px 0 0;font-size:14px}
+.pc dt{color:var(--mute)}.pc dd{margin:0}
+.pc p{font-size:14px;margin:8px 0 0;color:var(--mute)}
+.found{margin-top:22px;font-size:15px}
+.found li{margin-bottom:6px}
+.note{background:var(--card);border-left:4px solid var(--lily);padding:14px 16px;border-radius:0 10px 10px 0;margin-top:16px}
+.code{position:relative;margin-bottom:22px}
+.code h3{margin-bottom:8px}
+pre{overflow-x:auto;background:#0f1416;color:#e7ecea;padding:18px;border-radius:12px;font:13.5px/1.55 "JetBrains Mono",monospace;margin:0}
+code{overflow-wrap:anywhere}
+.copy{position:absolute;right:10px;top:34px;min-height:36px;padding:6px 14px;border-radius:8px;border:0;background:#c9406a;color:#fff;font:700 14px "Libre Franklin",sans-serif;cursor:pointer}
+.copy:focus-visible{outline:3px solid #d4a536;outline-offset:2px}
+.days{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px 48px}
+.days ol{list-style:none;padding:0;margin:12px 0 0}
+.days li{display:grid;grid-template-columns:4.2em minmax(0,1fr);gap:14px;padding:10px 0;border-bottom:1px solid var(--line)}
+.days time{font-weight:800;font-size:20px;font-variant-numeric:tabular-nums;color:var(--tealtxt);white-space:nowrap}
+.days li span{color:var(--mute);font-size:14px;display:block}
+.plans{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-bottom:28px}
+.risk td:first-child{font-weight:700;width:34%}
+footer{color:var(--mute);font-size:14px}
+@media(max-width:900px){.prints,.must,.plans{grid-template-columns:repeat(2,minmax(0,1fr))}.sim{grid-template-columns:repeat(3,minmax(0,1fr))}.sim>div:first-child{grid-column:1/-1}}
+@media(max-width:720px){.top,.two,.days{grid-template-columns:minmax(0,1fr)}.lab,.lead{display:none}}
+@media(max-width:600px){.prints,.must,.plans{grid-template-columns:minmax(0,1fr)}table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flex;justify-content:space-between;gap:12px;border:0;padding:3px 0;text-align:right}.stack td::before{content:attr(data-l);color:var(--mute);text-align:left;font-size:13px;flex:none;width:6.5em}.risk td:first-child{width:auto}.sim .v{font-size:22px}}
+</style>
+</head>
+<body>
+
+<header class="band hero">
+ <div class="wrap">
+  <div class="top">
+   <h1>Your round display becomes the crank</h1>
+   <p class="lede">The Waveshare round board already has a gyroscope, Bluetooth and a battery charger. Print a hub around it, put an arm and handle on the hub, and the whole board spins with the crank. It measures how fast it's turning and types keys to the phone over Bluetooth. The phone plays the sound through your Bluetooth speaker. Nothing is wired inside the box.</p>
+  </div>
+
+  <figure class="fig" style="margin:0">
+   <svg viewBox="0 0 960 560" role="img" aria-label="Cutaway of the Crank Box: a phone stands in a cradle with no cable, a Bluetooth speaker sits behind a grille in the lower chamber, and on the right side a crank whose hub is the round display board turns on a printed axle. Bluetooth links run from the crank to the phone and from the phone to the speaker.">
+    <defs>
+     <linearGradient id="wood" x1="0" x2="1" y1="0" y2="1"><stop offset="0" stop-color="#d0924f"/><stop offset="1" stop-color="#9a5e28"/></linearGradient>
+     <linearGradient id="brass" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#f1cf6e"/><stop offset=".55" stop-color="#c9952a"/><stop offset="1" stop-color="#8d6517"/></linearGradient>
+     <linearGradient id="pondg" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#7183c4"/><stop offset=".5" stop-color="#4c7f9a"/><stop offset="1" stop-color="#2f6a62"/></linearGradient>
+     <g id="pad"><path d="M0 0 L22 -4 A24 13 0 1 1 22 4 Z" fill="#6f9c55"/><path d="M-20 3 A24 13 0 0 0 20 8" stroke="#4a7638" stroke-width="2" fill="none"/></g>
+     <g id="spad"><path d="M0 0 L9 -2 A10 6 0 1 1 9 2 Z" fill="#6f9c55"/></g>
+    </defs>
+
+    <ellipse cx="420" cy="514" rx="300" ry="14" fill="#000" opacity=".22"/>
+
+    <!-- sound out of the grille -->
+    <g id="waves" fill="none" stroke="#f3f7f5" stroke-width="3" stroke-linecap="round">
+     <path d="M226 420 Q210 450 226 480"/><path d="M206 405 Q184 450 206 495"/><path d="M186 390 Q158 450 186 510"/>
+    </g>
+
+    <!-- box -->
+    <rect x="250" y="56" width="290" height="442" rx="24" fill="url(#wood)"/>
+    <g stroke="#7b4a1d" stroke-width="1.4" fill="none" opacity=".35">
+     <path d="M260 140 C320 128 400 150 530 136"/><path d="M260 230 C340 244 420 220 530 232"/>
+    </g>
+    <path d="M274 58 H516" stroke="#f0c48d" stroke-width="3" stroke-linecap="round" opacity=".8"/>
+    <rect x="250" y="482" width="290" height="16" rx="8" fill="#6b3f17" opacity=".55"/>
+
+    <!-- phone -->
+    <rect x="288" y="78" width="214" height="324" rx="22" fill="#4a2c10" opacity=".55"/>
+    <rect x="294" y="84" width="202" height="312" rx="20" fill="#0f1112"/>
+    <rect x="302" y="96" width="186" height="288" rx="12" fill="url(#pondg)"/>
+    <use href="#pad" x="330" y="148"/><use href="#pad" x="440" y="178" transform="rotate(-10 440 178)"/>
+    <use href="#pad" x="360" y="296"/><use href="#pad" x="450" y="324"/><use href="#pad" x="395" y="240"/>
+    <circle cx="415" cy="166" r="7" fill="#f2a6c0"/><circle cx="415" cy="166" r="3" fill="#ffe08a"/>
+    <g stroke="#fff" stroke-width="2.5" fill="none"><circle cx="395" cy="240" r="24"/><path d="M395 208 V222 M395 258 V272 M363 240 H377 M413 240 H427"/></g>
+    <rect x="330" y="348" width="130" height="26" rx="13" fill="#000" opacity=".5"/>
+    <text x="395" y="366" text-anchor="middle" fill="#fff" font-size="13" font-weight="700">Ripple · crank to hear</text>
+    <circle cx="470" cy="110" r="15" fill="none" stroke="#f3f7f5" stroke-width="2" stroke-dasharray="4 4"/>
+    <rect x="310" y="402" width="170" height="8" rx="3" fill="#6b3f17"/>
+
+    <!-- speaker chamber -->
+    <rect x="270" y="418" width="250" height="62" rx="10" fill="#5e3814"/>
+    <rect x="300" y="426" width="190" height="46" rx="20" fill="#24292d"/>
+    <g stroke="#b8773a" stroke-width="5" stroke-linecap="round"><path d="M286 432 H504"/><path d="M286 444 H504"/><path d="M286 456 H504"/><path d="M286 468 H504"/></g>
+
+    <!-- bluetooth links -->
+    <path d="M598 262 C580 210 540 190 500 200" stroke="#f7d9e2" stroke-width="2.5" stroke-dasharray="6 6" fill="none"/>
+    <path d="M300 380 C250 400 250 430 292 448" stroke="#f7d9e2" stroke-width="2.5" stroke-dasharray="6 6" fill="none"/>
+
+    <!-- axle -->
+    <rect x="540" y="292" width="54" height="16" rx="3" fill="#8d5726"/>
+    <rect x="540" y="288" width="12" height="24" rx="3" fill="#6b3f17"/>
+
+    <!-- crank: whole hub spins -->
+    <g id="crank">
+     <rect x="634" y="176" width="12" height="100" rx="6" fill="#7b4a1d"/>
+     <circle cx="640" cy="172" r="19" fill="#c4834a"/><circle cx="634" cy="166" r="6" fill="#e7b07a"/>
+     <circle cx="640" cy="300" r="50" fill="url(#brass)"/>
+     <circle cx="640" cy="300" r="40" fill="#0f1112"/>
+     <circle cx="640" cy="300" r="36" fill="url(#pondg)"/>
+     <use href="#spad" x="622" y="286"/><use href="#spad" x="650" y="314" transform="rotate(30 650 314)"/><use href="#spad" x="628" y="320"/>
+     <circle cx="656" cy="288" r="4" fill="#f2a6c0"/>
+     <circle cx="640" cy="300" r="3" fill="#fff"/>
+    </g>
+
+    <!-- labels -->
+    <g class="lab">
+     <text x="16" y="120">Phone in a cradle, no cable</text>
+     <text x="16" y="546">Your Bluetooth speaker inside</text>
+     <text x="16" y="330">Bluetooth audio</text>
+     <text x="790" y="104">Camera window on back</text>
+     <text x="790" y="222">Bluetooth keyboard link</text>
+     <text x="790" y="300">Round ESP32-S3 board</text>
+     <text x="790" y="320" class="sm">gyro + battery, spins</text>
+     <text x="790" y="440">Printed arm and handle</text>
+     <text x="790" y="510">Printed axle</text>
+    </g>
+    <g class="lead">
+     <path d="M214 116 H292"/><path d="M254 540 L300 472"/><path d="M130 336 L262 410"/>
+     <path d="M784 100 H486"/><path d="M784 218 L586 222"/><path d="M784 296 L692 298"/><path d="M784 436 L660 350"/><path d="M784 506 L570 312"/>
+    </g>
+    <g class="num">
+     <circle cx="292" cy="116" r="12"/><text x="292" y="121">1</text>
+     <circle cx="486" cy="100" r="12"/><text x="486" y="105">2</text>
+     <circle cx="692" cy="298" r="12"/><text x="692" y="303">3</text>
+     <circle cx="660" cy="350" r="12"/><text x="660" y="355">4</text>
+     <circle cx="570" cy="312" r="12"/><text x="570" y="317">5</text>
+     <circle cx="586" cy="222" r="12"/><text x="586" y="227">6</text>
+     <circle cx="300" cy="472" r="12"/><text x="300" y="477">7</text>
+    </g>
+   </svg>
+  </figure>
+
+  <ol class="key">
+   <li><b>1</b>Phone stands in a cradle, screen out</li>
+   <li><b>2</b>Back window lets the camera see out</li>
+   <li><b>3</b>Round board is the hub: gyro, Bluetooth, battery</li>
+   <li><b>4</b>Printed arm and free-spinning handle</li>
+   <li><b>5</b>Printed axle, or a 608 bearing</li>
+   <li><b>6</b>Crank types keys to the phone</li>
+   <li><b>7</b>Phone plays through your speaker</li>
+  </ol>
+
+  <div class="sim" aria-live="polite">
+   <div><label for="spd">Try the crank: turns per second</label><input id="spd" type="range" min="0" max="2" step="0.05" value="0.8"></div>
+   <div><div class="v" id="kps">10</div><div class="k">key presses / s</div></div>
+   <div><div class="v" id="rate">0.80×</div><div class="k">playback speed</div></div>
+   <div><div class="v" id="vol">on</div><div class="k">sound</div></div>
+   <div id="stream" aria-hidden="true"></div>
+  </div>
+
+  <nav class="nav" aria-label="Sections">
+   <a href="#buy">Must get</a><a href="#have">What you have</a><a href="#link">How it talks</a><a href="#print">Prints</a><a href="#code">Code</a><a href="#plan">Two-day plan</a><a href="#backup">Backups</a>
+  </nav>
+ </div>
+</header>
+
+<section class="band" id="buy">
+ <div class="wrap">
+  <h2>Buy two batteries; everything else you have</h2>
+  <p class="intro">Prices are rough US figures. Order the batteries today: they're the only thing the main plan can't run without.</p>
+  <div class="must">
+   <div class="buy hot">
+    <span class="tag">Must get</span>
+    <h3>3.7 V LiPo battery, MX1.25 two-pin plug, about 1000 mAh</h3>
+    <ul>
+     <li>Two, one for each round board. <span class="price">~$8–12 each</span></li>
+     <li>The board charges at 1 A, so use 1000 mAh or larger; a small cell would be charged too hard.</li>
+     <li>Flat pouch around 5 × 34 × 50 mm (sold as "503450") fits behind the board in the hub.</li>
+     <li>Check the plug's red and black wires against the board's + and − before connecting. Reversed plugs are common and can kill the board.</li>
+    </ul>
+   </div>
+   <div class="buy hot">
+    <span class="tag">Must have</span>
+    <h3>USB-C data cable</h3>
+    <ul>
+     <li>Flashes and charges the crank board. You likely own one.</li>
+     <li>Must carry data, not only power: if the board doesn't show up on your laptop, try another cable first.</li>
+    </ul>
+    <h3 style="margin-top:16px">Your Bluetooth speaker</h3>
+    <ul><li>Measure it; the speaker bay in the box gets printed to fit.</li></ul>
+   </div>
+   <div class="buy">
+    <span class="tag alt">Strongly recommended backup</span>
+    <h3>KY-040 rotary encoder pack + jumper wires</h3>
+    <ul>
+     <li><span class="price">~$10</span> for a five-pack and a bundle of female-to-female wires.</li>
+     <li>Plan B if the gyro crank misbehaves: a plain mechanical crank, no battery needed.</li>
+     <li>Needs reachable GPIO pins on the board; you may need to solder.</li>
+    </ul>
+   </div>
+  </div>
+  <h3 style="margin-bottom:10px">Nice to have</h3>
+  <table class="stack">
+   <thead><tr><th>Item</th><th>Why</th><th>Cost</th></tr></thead>
+   <tbody>
+    <tr><td data-l="Item">608 skateboard bearing</td><td data-l="Why">Smoother, wobble-free crank than a printed axle</td><td data-l="Cost">~$2</td></tr>
+    <tr><td data-l="Item">USB-C to 3.5 mm adapter</td><td data-l="Why">If your speaker has an aux input: wired audio removes Bluetooth's lag of roughly 0.2 s</td><td data-l="Cost">~$9</td></tr>
+    <tr><td data-l="Item">Superglue, M3 screws</td><td data-l="Why">Closing the hub and fixing the cradle</td><td data-l="Cost">~$6</td></tr>
+   </tbody>
+  </table>
+ </div>
+</section>
+
+<section class="band" id="have">
+ <div class="wrap two">
+  <div>
+   <h2>What you already have does almost everything</h2>
+   <table class="stack">
+    <thead><tr><th>You have</th><th>Use it for</th><th>Verdict</th></tr></thead>
+    <tbody>
+     <tr><td data-l="You have">2 × Waveshare ESP32 round display</td><td data-l="Use it for">The crank. Its built-in gyroscope (QMI8658) measures the turning; its Bluetooth types keys to the phone. The second board is your spare, or a second crank for a duet.</td><td data-l="Verdict" class="v-core">Core</td></tr>
+     <tr><td data-l="You have">3D printer</td><td data-l="Use it for">Box, phone cradle, speaker bay, crank hub, arm, handle, axle</td><td data-l="Verdict" class="v-core">Core</td></tr>
+     <tr><td data-l="You have">Phone + Bluetooth speaker</td><td data-l="Use it for">Camera, app and all the sound</td><td data-l="Verdict" class="v-core">Core</td></tr>
+     <tr><td data-l="You have">2 × Waveshare 1.5" square display</td><td data-l="Use it for">A "now playing" plaque on the box looping a lily pad animation. If they're ESP32-S3-LCD-1.54 boards, they also have a gyro and battery charger and can be the crank instead.</td><td data-l="Verdict" class="v-opt">Optional</td></tr>
+     <tr><td data-l="You have">Raspberry Pi + camera</td><td data-l="Use it for">Nothing. The phone's camera and browser do the vision better, and the Pi adds boot time and wiring.</td><td data-l="Verdict" class="v-no">Leave home</td></tr>
+    </tbody>
+   </table>
+  </div>
+  <div>
+   <h2>Check your round board first</h2>
+   <p>Turn it over and read the model printed on it. This plan assumes an <b>ESP32-S3-Touch-LCD-1.28</b> or <b>ESP32-S3-LCD-1.28</b>. Waveshare's wiki says both have:</p>
+   <ul>
+    <li>a QMI8658 gyroscope on I²C, GPIO 6 (SDA) and GPIO 7 (SCL)</li>
+    <li>an MX1.25 battery connector with a 1 A charger</li>
+    <li>an ESP32-S3, which speaks Bluetooth LE</li>
+   </ul>
+   <div class="note">If the board says ESP32-C3, or has no gyro, skip to Plan B (encoder) in Backups. If your square boards turn out to be ESP32-S3-LCD-1.54, use one of them as the crank instead: same idea, same code with different pins.</div>
+   <p style="margin-top:16px"><b>About the sound:</b> using the phone as the source and your speaker as the output is the right call. The box has no audio electronics at all. Pair the speaker to the phone, set the box's speaker bay to fit it, and the crank only ever controls speed.</p>
+  </div>
+ </div>
+</section>
+
+<section class="band" id="link">
+ <div class="wrap">
+  <h2>Two Bluetooth links, no cables</h2>
+  <p class="intro">The crank pairs to the phone once as a Bluetooth keyboard, which works on iPhone and Android in any browser. The speaker pairs to the phone as normal audio. Both links run at the same time.</p>
+  <p class="lname">Crank path: how fast it plays</p>
+  <ol class="lane">
+   <li><div class="st"><b>Hand crank</b><span>turns the hub</span></div><span class="arr">spins</span></li>
+   <li><div class="st"><b>Gyroscope</b><span>degrees per second</span></div><span class="arr">I²C</span></li>
+   <li><div class="st"><b>ESP32-S3</b><span>one key per 30° turned</span></div><span class="arr">types ] or [</span></li>
+   <li><div class="st"><b>Bluetooth keyboard</b><span>paired once</span></div><span class="arr">keydown</span></li>
+   <li><div class="st hot"><b>Web app</b><span>presses/s becomes crank speed</span></div></li>
+  </ol>
+  <p class="lname">Camera path: which sound</p>
+  <ol class="lane">
+   <li><div class="st"><b>Rear camera</b><span>through the back window</span></div><span class="arr">video</span></li>
+   <li><div class="st"><b>MindAR.js</b><span>tracks the painting</span></div><span class="arr">pose</span></li>
+   <li><div class="st"><b>Crosshair hit test</b><span>picks the hotspot</span></div><span class="arr">sound id</span></li>
+   <li><div class="st hot"><b>Web Audio</b><span>plays it at crank speed</span></div><span class="arr">Bluetooth audio</span></li>
+   <li><div class="st"><b>Your speaker</b><span>in the box's bay</span></div></li>
+  </ol>
+ </div>
+</section>
+
+<section class="band" id="print">
+ <div class="wrap">
+  <h2>Five prints, about 12 hours</h2>
+  <p class="intro">I found no ready-made crank that holds this board, so the hub is a simple custom part; the arm and handle can borrow from existing crank designs (linked below). Measure your board, battery, phone and speaker before modelling. PLA, 0.2 mm layers, 15% infill unless noted.</p>
+  <div class="prints">
+   <div class="pc">
+    <svg viewBox="0 0 200 120" aria-hidden="true"><circle cx="100" cy="60" r="50" fill="#d4a536"/><circle cx="100" cy="60" r="40" fill="#0f1112"/><circle cx="100" cy="60" r="35" fill="#4c7f9a"/><rect x="150" y="54" width="40" height="12" rx="6" fill="#7b4a1d"/></svg>
+    <h3>Crank hub</h3>
+    <dl><dt>Size</dt><dd>about 65 mm across, 20 mm deep</dd><dt>Time</dt><dd>about 1.5 h</dd></dl>
+    <p>A cup: board face-out in a front ring, battery flat behind it, centred so the hub stays balanced. Slot for the USB-C port so you can charge without opening it. Arm stub moulded on.</p>
+   </div>
+   <div class="pc">
+    <svg viewBox="0 0 200 120" aria-hidden="true"><rect x="40" y="54" width="110" height="12" rx="6" fill="#7b4a1d"/><circle cx="46" cy="60" r="14" fill="#c4834a"/><rect x="40" y="20" width="12" height="30" rx="5" fill="#c4834a"/><circle cx="150" cy="60" r="10" fill="none" stroke="#7b4a1d" stroke-width="4"/></svg>
+    <h3>Arm and handle</h3>
+    <dl><dt>Size</dt><dd>90 mm arm, 25 mm handle</dd><dt>Time</dt><dd>about 45 min</dd></dl>
+    <p>The handle should spin freely on its pin so the hand doesn't twist. A print-in-place handle like Adafruit's crank works; 40% infill.</p>
+   </div>
+   <div class="pc">
+    <svg viewBox="0 0 200 120" aria-hidden="true"><rect x="40" y="50" width="120" height="20" rx="4" fill="#8d5726"/><rect x="40" y="38" width="20" height="44" rx="4" fill="#6b3f17"/><circle cx="160" cy="60" r="14" fill="none" stroke="#b9c0c7" stroke-width="5"/></svg>
+    <h3>Axle and boss</h3>
+    <dl><dt>Size</dt><dd>8 mm axle, 30 mm long</dd><dt>Time</dt><dd>about 30 min</dd></dl>
+    <p>Boss glued to the box side; the hub turns on the axle with 0.3 mm clearance and a snap cap. Or press a 608 bearing into the hub for smoothness.</p>
+   </div>
+   <div class="pc">
+    <svg viewBox="0 0 200 120" aria-hidden="true"><rect x="62" y="6" width="76" height="108" rx="10" fill="#b8773a"/><rect x="72" y="14" width="56" height="66" rx="6" fill="#0f1112"/><g stroke="#6b3f17" stroke-width="3"><path d="M72 90 H128"/><path d="M72 98 H128"/><path d="M72 106 H128"/></g></svg>
+    <h3>Box body</h3>
+    <dl><dt>Size</dt><dd>130 × 215 × 70 mm, adjust to speaker</dd><dt>Time</dt><dd>about 7 h</dd></dl>
+    <p>Phone cradle on top, speaker bay below with a slotted grille, wide camera window at the back top, boss mount on the right side. Print first.</p>
+   </div>
+   <div class="pc">
+    <svg viewBox="0 0 200 120" aria-hidden="true"><rect x="62" y="6" width="76" height="108" rx="10" fill="#c98a4b"/><rect x="72" y="14" width="56" height="70" rx="6" fill="var(--card)"/><rect x="84" y="90" width="32" height="18" rx="3" fill="#0f1112"/></svg>
+    <h3>Front bezel</h3>
+    <dl><dt>Size</dt><dd>130 × 215 × 4 mm</dd><dt>Time</dt><dd>about 2 h</dd></dl>
+    <p>Holds the phone in with its whole screen tappable. Optional cutout for a square display as a "now playing" plaque.</p>
+   </div>
+  </div>
+  <ul class="found">
+   <li><a href="https://learn.adafruit.com/usb-hid-crank-controller">Adafruit USB HID Crank Controller</a>: print-in-place crank with a hinged arm and free-spinning handle. Good reference for the arm and handle.</li>
+   <li><a href="https://stlfinder.com/model/print-in-place-crank-for-rotary-encoder-eDKL2PV3/2752305">Print-in-place crank for rotary encoder</a>: fits flat-shaft encoders; useful for Plan B.</li>
+   <li><a href="https://www.printables.com/model/126662-knob-for-rotary-encoder-6mm-d-shaft">Knob for 6 mm D-shaft encoder</a> (Printables): the shaft hole to copy if you go with Plan B.</li>
+  </ul>
+ </div>
+</section>
+
+<section class="band" id="code">
+ <div class="wrap">
+  <h2>The crank's firmware is about 40 lines</h2>
+  <p class="intro">Arduino IDE with the esp32 board package. Libraries: SensorLib by Lewis He (used in Waveshare's own demos) and ESP32 BLE Keyboard by T-vK. If BLE Keyboard won't compile on board package 3.x, use the 2.0.17 package or the NimBLE fork. This is a starting point that hasn't been run yet; check the axis by printing gyro values while you spin the board by hand.</p>
+  <div class="code">
+   <h3>Firmware: gyro crank, Bluetooth keyboard</h3>
+   <button class="copy" data-t="fw">Copy</button>
+<pre id="fw">#include &lt;Wire.h&gt;
+#include "SensorQMI8658.hpp"   // SensorLib
+#include &lt;BleKeyboard.h&gt;       // ESP32 BLE Keyboard
+
+const int SDA_PIN = 6, SCL_PIN = 7;  // Waveshare 1.28: IMU on GPIO 6/7
+const float DEG_PER_KEY = 30;        // 12 keys per full turn
+const float DEAD_ZONE = 15;          // deg/s ignored, kills drift when still
+
+SensorQMI8658 imu;
+BleKeyboard kb("Crank Box", "Sound Collector", 100);
+float turned = 0;
+uint32_t lastMs = 0;
+
+void setup() {
+  Serial.begin(115200);
+  if (!imu.begin(Wire, QMI8658_L_SLAVE_ADDRESS, SDA_PIN, SCL_PIN)) {
+    Serial.println("IMU not found: try QMI8658_H_SLAVE_ADDRESS");
+  }
+  imu.configGyroscope(SensorQMI8658::GYR_RANGE_1024DPS,
+                      SensorQMI8658::GYR_ODR_224_2Hz,
+                      SensorQMI8658::LPF_MODE_3);
+  imu.enableGyroscope();
+  kb.begin();
+  lastMs = millis();
+}
+
+void loop() {
+  float gx, gy, gz;
+  if (imu.getDataReady() &amp;&amp; imu.getGyroscope(gx, gy, gz)) {
+    uint32_t now = millis();
+    float dt = (now - lastMs) / 1000.0;
+    lastMs = now;
+    float w = gz;                     // axis along the axle; swap if needed
+    if (fabs(w) &lt; DEAD_ZONE) w = 0;
+    turned += w * dt;
+  }
+  if (kb.isConnected()) {
+    while (turned &gt;= DEG_PER_KEY)  { kb.write(']'); turned -= DEG_PER_KEY; }
+    while (turned &lt;= -DEG_PER_KEY) { kb.write('['); turned += DEG_PER_KEY; }
+  } else {
+    turned = 0;
+  }
+  delay(2);
+}</pre>
+  </div>
+  <div class="code">
+   <h3>Web app: crank listener (for the web agent)</h3>
+   <button class="copy" data-t="js">Copy</button>
+<pre id="js">const TICKS_PER_REV = 12;           // matches DEG_PER_KEY = 30
+let speed = 0, last = performance.now();
+
+addEventListener('keydown', e =&gt; {
+  if (e.key !== ']' &amp;&amp; e.key !== '[') return;
+  const now = performance.now();
+  speed = 0.7 * speed + 0.3 * (1000 / Math.max(now - last, 20));
+  last = now;
+  e.preventDefault();
+});
+
+function crankLoop() {
+  if (performance.now() - last &gt; 250) speed *= 0.85;   // crank stopped
+  const turns = speed / TICKS_PER_REV;                  // turns per second
+  const rate = Math.min(2, Math.max(0.5, turns));       // 1 turn/s = normal
+  const t = audioCtx.currentTime;
+  player.source.playbackRate.setTargetAtTime(rate, t, 0.05);
+  player.gain.gain.setTargetAtTime(turns &gt; 0.15 ? 1 : 0, t, 0.08);
+  requestAnimationFrame(crankLoop);
+}</pre>
+  </div>
+  <p>Collecting a sound is a tap on the phone screen, since the gyro crank has no button. As a stretch, the round display can show a slowly turning lily pad "record" while it spins.</p>
+ </div>
+</section>
+
+<section class="band" id="plan">
+ <div class="wrap">
+  <h2>Prove the gyro crank by lunch on Day 1</h2>
+  <div class="days">
+   <div>
+    <h3>Day 1: make it work</h3>
+    <ol>
+     <li><time>9:00</time><div>Read the board's model; run Waveshare's IMU demo<span>Spin the board in your hand and watch the gyro values on the Serial Monitor.</span></div></li>
+     <li><time>9:30</time><div>Start the box body print<span>About 7 hours, running while you code.</span></div></li>
+     <li><time>10:00</time><div>Flash the crank firmware, pair "Crank Box" to the phone<span>Open Notes and spin the board: ]]]] should appear.</span></div></li>
+     <li><time>12:00</time><div>Crank speed drives Web Audio through the speaker<span>Judge the Bluetooth audio lag here; switch to a cable if it bothers you.</span></div></li>
+     <li><time>16:30</time><div>Print hub, arm, handle and axle<span>Fit board and battery; check balance.</span></div></li>
+    </ol>
+   </div>
+   <div>
+    <h3>Day 2: make it whole</h3>
+    <ol>
+     <li><time>9:00</time><div>Assemble the crank on the box; first real cranks<span>Tune DEG_PER_KEY and DEAD_ZONE by feel.</span></div></li>
+     <li><time>10:00</time><div>MindAR targets and hotspots for 3 to 5 paintings<span>Use printed reproductions on the wall.</span></div></li>
+     <li><time>13:00</time><div>Bezel, speaker bay fit, optional square "now playing" plaque</div></li>
+     <li><time>15:00</time><div>Full run-through on an iPhone and an Android</div></li>
+     <li><time>17:00</time><div>Charge both crank boards; demo prep with the on-screen crank as a backup</div></li>
+    </ol>
+   </div>
+  </div>
+ </div>
+</section>
+
+<section class="band" id="backup">
+ <div class="wrap">
+  <h2>Backups, from easiest to most robust</h2>
+  <div class="plans">
+   <div class="buy"><span class="tag opt">No purchase</span><h3>On-screen crank</h3><p style="margin:8px 0 0;font-size:15px">A drag wheel in the web app fires the same ] events. The experience works even if every piece of hardware fails.</p></div>
+   <div class="buy"><span class="tag opt">No purchase</span><h3>Touch wheel</h3><p style="margin:8px 0 0;font-size:15px">Mount a round touch board fixed in the box face, powered by any USB charger. Visitors circle a finger on it like a jog wheel; the firmware turns the angle swept into the same keys.</p></div>
+   <div class="buy"><span class="tag alt">~$10</span><h3>Plan B: encoder crank</h3><p style="margin:8px 0 0;font-size:15px">A KY-040 encoder on the box wall, a printed crank on its shaft, wired to the board inside. The board is fixed and powered by USB, so no battery is needed.</p></div>
+  </div>
+  <table class="risk stack">
+   <thead><tr><th>Problem</th><th>Fix</th></tr></thead>
+   <tbody>
+    <tr><td data-l="Problem">Battery plug reversed</td><td data-l="Fix">Check before plugging in. Swap the two pins in the plug housing with a needle, or buy a cable with the right polarity.</td></tr>
+    <tr><td data-l="Problem">Keys keep coming when the crank is still</td><td data-l="Fix">Raise DEAD_ZONE to 25 °/s.</td></tr>
+    <tr><td data-l="Problem">Crank turns but nothing types</td><td data-l="Fix">Wrong axis. Print gx, gy, gz while turning and use the one that moves.</td></tr>
+    <tr><td data-l="Problem">Keys don't reach the page</td><td data-l="Fix">The page needs focus and no text field may be focused. Start with a full-screen "Tap to begin" button, which also unlocks audio on iOS.</td></tr>
+    <tr><td data-l="Problem">Sound lags the crank</td><td data-l="Fix">Bluetooth speakers add roughly 0.2 s. Use the USB-C to 3.5 mm adapter, or lean on ambient sounds where lag isn't noticeable.</td></tr>
+    <tr><td data-l="Problem">Hub wobbles</td><td data-l="Fix">Centre the battery, tighten the axle clearance, or press in a 608 bearing.</td></tr>
+    <tr><td data-l="Problem">Battery runs flat mid-demo</td><td data-l="Fix">Swap to the second charged board; charge through the slot in the hub.</td></tr>
+    <tr><td data-l="Problem">Painting won't track</td><td data-l="Fix">High-contrast prints, even light, and a small QR code beside each painting as a fallback.</td></tr>
+   </tbody>
+  </table>
+ </div>
+</section>
+
+<footer class="band"><div class="wrap">The Sound Collector · Crank Box hardware plan. Dimensions, times and prices are estimates to check against your own parts. Board details from <a href="https://waveshare.com/wiki/ESP32-S3-Touch-LCD-1.28">Waveshare's ESP32-S3-Touch-LCD-1.28 wiki</a>.</div></footer>
+
+<script>
+{
+ const spd=document.getElementById('spd'),kps=document.getElementById('kps'),rate=document.getElementById('rate'),vol=document.getElementById('vol'),stream=document.getElementById('stream'),crank=document.getElementById('crank'),waves=document.getElementById('waves');
+ const still=matchMedia('(prefers-reduced-motion: reduce)').matches;
+ let ang=0,acc=0,keys='',prev=performance.now();
+ const show=()=>{
+  const v=+spd.value,on=v>0.15;
+  kps.textContent=Math.round(v*12);
+  rate.textContent=on?Math.min(2,Math.max(.5,v)).toFixed(2)+'×':'—';
+  vol.textContent=on?'on':'silent';
+  waves.setAttribute('opacity',on?Math.min(1,.35+v*.5).toFixed(2):'0.08');
+ };
+ const frame=now=>{
+  const dt=Math.min(.1,(now-prev)/1000);prev=now;
+  const v=+spd.value;
+  ang=(ang+v*360*dt)%360;
+  crank.setAttribute('transform','rotate('+ang.toFixed(1)+' 640 300)');
+  acc+=v*12*dt;
+  while(acc>=1){keys+='] ';acc-=1}
+  if(keys.length>160)keys=keys.slice(-160);
+  stream.textContent=keys;
+  requestAnimationFrame(frame);
+ };
+ spd.addEventListener('input',show);
+ show();
+ if(!still)requestAnimationFrame(frame);else stream.textContent='] ] ] ] ] ] ] ] ] ] ] ] ] ] ] ] ] ] ] ] ] ] ] ] ] ] ] ] ] ]';
+ document.querySelectorAll('.copy').forEach(b=>b.addEventListener('click',async()=>{
+  try{await navigator.clipboard.writeText(document.getElementById(b.dataset.t).textContent);b.textContent='Copied'}
+  catch(e){b.textContent='Select and copy'}
+  setTimeout(()=>{b.textContent='Copy'},1800);
+ }));
+}
+</script>
+</body>
+</html>

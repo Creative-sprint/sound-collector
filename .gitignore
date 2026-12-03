@@ -1,0 +1,10 @@
+# Secrets: API keys stay on the laptop.
+.env
+.env.*
+# Rebuildable or machine-specific.
+node_modules/
+dist/
+__pycache__/
+.DS_Store
+*.blend1
+.claude/

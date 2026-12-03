@@ -1,0 +1,110 @@
+# Sound Collector — plan for the sound experience
+
+Written 2026-12-02 by the web session after Nicole's direction: focus on sound, the Blender session owns the visuals, the pitch runs on Nicole's own laptop, ignore the judging criteria and the physical Crank Box.
+
+## What the visitor does
+
+1. **Listen.** The app opens on a previous visitor's symphony (one click starts it, because browsers block sound until a click).
+2. **Explore a painting.** Hover an element and it lights up with its name. Click it and you hear its sound and read a one-line note.
+3. **Choose.** Each element has a shortlist of three to five sounds. The most collected one is the default and plays first. In the demo the default is what you get unless you open "Other sounds" and pick another.
+4. **Save.** "Save to my album" puts the sound in a jar on the album shelf. Animals take a chair in the orchestra.
+5. **Open the album.** At the end, "Open my album" plays everything you saved as one symphony, arranged automatically. Each sound has mute, solo, volume and its sound choices. Both paintings move with the music.
+6. **Pass it on.** Name the symphony; it becomes what the next visitor hears.
+
+## The central problem: a symphony that sounds good untouched
+
+Random sound effects layered together turn to mud. The fix is that the visitor never arranges anything; they only choose what is in the band. Everything else is composed in advance.
+
+**One key, one tempo, one form.** Every sound is in D minor pentatonic (D F G A C), at 72 beats a minute, in a 16-bar piece of about 53 seconds that loops. Any five-note-scale melody sits over any other, so no combination can clash.
+
+**Every sound has a written part.** A sound is not a clip the visitor places. It is a player with a part in the piece:
+
+| Role | Part | Starry Night | The Dream |
+|---|---|---|---|
+| Bed | Plays throughout, swelling slowly | Sky wind, moon hum (the D drone) | Leaves, moon insects |
+| Texture | Comes and goes in waves | Cypress | Lotus drips (pitched) |
+| Melody | A written tune | Stars (chime figure) | Flute (the main tune), birds (answering trills) |
+| Punctuation | Rare, at phrase boundaries | Steeple bell (bars 1 and 9), village dog (twice, far away) | Elephant brass swell |
+| Rhythm | Steady pulse | none | Lion timpani, monkey woodblock, snake shaker |
+| Rare find | A quiet surprise | Village dog | The dreamer's breath |
+
+**The piece has a shape.** Bars 1–4 are beds only, 5–8 add texture and melody, 9–14 add rhythm and the animals, 15–16 thin out to a last bell. If the album lacks the sounds for the opening, the entries slide earlier so it never starts with silence.
+
+**The mix is automatic.** Each role has a preset level. Each sound sits in the stereo field where its element sits in the painting. One shared reverb puts everything in the same room, and a limiter stops any combination from distorting. Overall level drops a little as more players join.
+
+**Any shortlist choice stays in tune.** The alternatives for an element change its character (glass chime, music-box tine, soft bell), not its notes. The part is tied to the element; the choice only swaps the instrument.
+
+**Hints, not errors.** If the album has no melody or no bed, the album view says where to find one ("Your symphony could use a melody. Try the stars in The Starry Night.").
+
+## Where the sounds come from
+
+For the two demo paintings every sound is synthesised in the browser when the app starts. That guarantees key and tempo, needs no downloads, no accounts and no licences, and gives each element several variants cheaply. The weak spot is realism for animal voices and the dog: a synthesised roar will not fool anyone. The engine can replace any sound with a recording by ID, so recordings from a free library can be swapped in for those few without touching anything else. The pre-tagged free library for other artworks is a later phase.
+
+"Most collected" needs real visitors. For the demo each variant carries a seeded count, and the app adds to it locally whenever a variant is saved.
+
+## The Dream's rare find: three proposals
+
+1. **The dreamer's breath (my pick, built in).** Yadwigha on the sofa is the one dreaming all of this. A slow sleeping breath, in time with the music, hidden in plain sight.
+2. **The red sofa.** A velvet creak: the one piece of Paris in the jungle.
+3. **The charmer's eyes.** A soft heartbeat from the dark figure.
+
+## Screen layout (laptop)
+
+- Header: title, tabs for the two paintings, "Open my album".
+- Painting view: the painting large (the Blender scene when it exists, otherwise the flat image with hotspots), and beside it the element card (name, note, sound choices, save) above the album shelf.
+- Album view: both paintings side by side reacting to the music, the mixer below (one strip per saved sound), the crank and a "wind it for me" switch, the track name and "Pass it on".
+- The crank stays as the way to perform: speed is tempo, backwards is reverse, letting go winds down.
+
+## How it is built
+
+- `catalog.js`: artworks, elements, notes, variants with seeded counts, flat-image hotspot positions.
+- `synth.js`: about fifteen instrument makers (wind, rustle, hum, chime, bell, bark, drips, crickets, flute, breath, timpani, brass, bird, woodblock, shaker), each with presets for the variants.
+- `score.js`: the 16-bar piece, one written part per sound.
+- `conductor.js`: plays the parts for whatever is in the album, scheduled ahead on the audio clock so rhythm stays tight at any crank speed, forwards or backwards.
+- `engine.js`: the audio graph, levels for the visuals.
+- `stage.js` / `flat.js`: the 3D painting and the flat fallback, same interface.
+- Saved in the browser: the album, mixer settings, and the pool of passed-on symphonies.
+
+## Signals to the 3D scenes
+
+Unchanged from `CONTRACT.md`: sound start and stop, per-sound loudness every frame, crank rate, taps, captures and animal hits. The track format in the contract changes from placed clips to a list of players with settings; this does not affect the Blender work.
+
+## What I cannot verify
+
+I cannot hear. I can check that every sound renders, nothing clips, the parts land on the beat and the page runs without errors. Whether the symphony is pleasant is a listening judgement for Nicole, so levels and parts are kept in two small files (`score.js`, the presets in `synth.js`) that are quick to adjust from her notes.
+
+## Not in this phase
+
+Extra preloaded artworks and their free-library sounds, webcam scanning, a shared online pool, free-form timeline editing.
+
+## Update, later on 2026-12-02: composed symphonies
+
+Nicole liked the individual sounds but wanted the symphony to feel like music, and asked to work on one painting at a time, starting with The Starry Night. What changed:
+
+- Four complete Starry Night pieces were composed offline (`web/tools/compose.mjs`) and she listened to them as audio files (`audio-drafts/starry-night/`).
+- She chose **Lullaby** as the default. The other three (Night Wind, The Dreamer's Walk, Nocturne) are in the track library as symphonies left by other visitors.
+- Each piece is split into stems per element and layer. Nature sounds always play; melody and beat have one on/off switch.
+- A visitor's symphony is Lullaby with only the elements they saved, so each element brings a part: sky the wind, cypress the low notes, stars the tune, moon the warm chords, steeple the bell, village the heartbeat.
+- This replaces the single 16-bar piece described above for The Starry Night. The Dream still has only click sounds and no symphony.
+- The shortlist of sounds for an element changes what a click plays, not yet the recorded symphony.
+
+## Update, 2026-12-02 night: The Dream has its symphonies
+
+- Four pieces were composed for The Dream (`web/tools/compose-dream.mjs`). Nicole chose **The Gathering** as the default; The Charmer's Song, Moonlit Garden and Jungle Lullaby are in the track library as other visitors' symphonies.
+- Nature layer (always on): leaves, the moon's night insects, birds, the dreamer's breath. Music layer (one switch): flute tune, lotus plucked notes, moon chords, elephant horn, lion drum, snake shaker, monkey woodblocks.
+- The album now holds one symphony per painting ("My Starry Night", "My Dream"). The tabs switch painting inside the album, and the library lists that painting's tracks.
+
+## Update, 2026-12-03: the 3D Starry Night is the opening screen
+
+The app no longer opens on the welcome overlay. It opens straight onto the 3D Starry Night with its brushstrokes gathering; the first click wakes the audio and plays that element. The previous visitor's symphony is a button in the side card.
+
+## Update, 2026-12-03: guided experience, studio, scanner
+
+Nicole asked for four parts, built in order, perfecting The Starry Night first.
+
+1. **Guided painting.** The app opens on the 3D painting under a title veil ("Experience the painting"). A click steps in; a ring then leads the visitor to a star, the moon and the sky, has them try another voice, keep each sound, hear the three together as sound effects (`src/audio/scape.js`), and switch on the music. The header only appears afterwards. "Start over" replays it.
+2. **Collection.** Kept sounds sit in a tray along the bottom of the painting; that collection is what the symphony plays.
+3. **Studio.** A dark mixing desk modelled on her reference screenshots: one waveform row per collected element, preset loudness shapes (Auto, Rise, Fade, Wave, Slam, Dissolve), volume, voice, mute and solo, click-to-seek, Save to "Songs". The Lullaby is rendered with every voice of every element (`voices` in `tools/compose.mjs`), so a voice chosen on the painting or in the studio changes the recorded symphony. The music box is now the stars' default voice because the Lullaby was composed with it.
+4. **Scanner.** "Scan an artwork" takes a camera frame or a photo. `server/scan.mjs` (inside the dev server, keys from `.env`) asks Claude what the work is and what in it could make a sound, then looks the work up through MoMA's artist search. A prepared work opens its 3D scene; anything else opens as the photo with clickable spots, with voices from the shared library by kind of thing (`src/data/library.js`).
+
+Not done: composed music and a studio for scanned works; scanned works are forgotten on reload; The Dream has one voice per part in its symphony and still uses the flat image.

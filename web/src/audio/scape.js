@@ -1,0 +1,64 @@
+// The soundscape: the sounds a visitor has collected from one painting, heard
+// together as sound effects with no music. Looping sounds (wind, branches, a
+// hum) run continuously; struck sounds (a star's chime, the bell, the dog)
+// come back at unhurried, uneven intervals. Each uses the voice the visitor
+// chose for it.
+
+import { SOUNDS, SCALE } from '../data/catalog.js';
+
+// Seconds between hits, by the sound's job: [shortest, longest].
+const GAP = { melody: [1.1, 2.8], punctuation: [9, 13], rare: [13, 19], rhythm: [1.6, 3.4], texture: [2.5, 5], bed: [6, 9] };
+
+export class Scape {
+  constructor(engine) {
+    this.engine = engine;
+    this.on = false;
+    this.members = [];       // [{ sound, variant, gain, muted }]
+    this.loops = new Map();  // sound -> { variant, voice }
+    this.next = new Map();   // sound -> time of its next hit
+  }
+
+  set(members) { this.members = members.filter((m) => !m.muted); }
+  start() { this.on = true; }
+  stop() {
+    this.on = false;
+    this.loops.forEach((l) => l.voice.stop(0.9));
+    this.loops.clear();
+    this.next.clear();
+  }
+
+  // Called every frame.
+  tick() {
+    if (!this.on || !this.engine.ready) return;
+    const now = this.engine.ctx.currentTime;
+    const want = new Map(this.members.map((m) => [m.sound, m]));
+    this.loops.forEach((l, sound) => {
+      const m = want.get(sound);
+      if (!m || m.variant !== l.variant) { l.voice.stop(0.9); this.loops.delete(sound); }
+    });
+    [...this.next.keys()].forEach((sound) => { if (!want.has(sound)) this.next.delete(sound); });
+    for (const m of this.members) {
+      const s = SOUNDS[m.sound], level = m.gain / 0.8;
+      if (s.kind === 'loop') {
+        const l = this.loops.get(m.sound);
+        if (l) l.voice.setGain(0.7 * level, 0.3);
+        else this.loops.set(m.sound, { variant: m.variant, voice: this.engine.voice(m.sound, m.variant, { attack: 1.6, gain: 0.7 * level, tag: 'scape' }) });
+        continue;
+      }
+      let at = this.next.get(m.sound);
+      if (at === undefined) this.next.set(m.sound, (at = now + 0.3 + Math.random() * 1.6));
+      if (now < at) continue;
+      const tune = s.role === 'melody';
+      this.engine.voice(m.sound, m.variant, {
+        semi: tune ? SCALE[Math.floor(Math.random() * 8)] : 0,
+        gain: (tune ? 0.4 + Math.random() * 0.4 : s.rare ? 0.45 : 0.65) * level,
+        pan: tune ? Math.random() * 1.2 - 0.6 : undefined,
+        attack: s.kind === 'hold' ? 0.05 : 0.004,
+        hold: s.kind === 'hold' ? 1.4 : 0,
+        tag: 'scape',
+      });
+      const [a, b] = GAP[s.role] ?? [4, 8];
+      this.next.set(m.sound, now + a + Math.random() * (b - a));
+    }
+  }
+}

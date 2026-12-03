@@ -1,0 +1,476 @@
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+
+// The painting as a live 3D scene, built to CONTRACT.md: objects tagged with
+// userData.sound are both the click targets and the things that react; clips
+// are named idle / flow / intro / react_<element> / tap_<element> /
+// capture_<element> / play_<element>.
+//
+// Two kinds of scene are supported:
+//   layered  the painting cut into flat layers, 1 unit tall, seen from cam_main
+//   world    a place in metres you can look around and walk in, starting from
+//            cam_main, which is the painting's own viewpoint
+
+const LOOK = { yaw: 1.9, up: 0.9, down: 0.45 };   // how far you can turn, in radians
+const ROAM = { radius: 200, speed: 22 };           // how far you can walk, metres and metres a second
+
+export class Stage {
+  constructor(container, { onTap, onHover, rare = new Set() }) {
+    this.container = container;
+    this.onTap = onTap;
+    this.onHover = onHover;
+    this.rare = rare;
+    this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    this.renderer.setPixelRatio(Math.min(2, window.devicePixelRatio));
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    container.appendChild(this.renderer.domElement);
+    this.scene = new THREE.Scene();
+    this.camera = new THREE.PerspectiveCamera(21.8, 1.2577, 0.1, 100);
+    this.aspect = 1.2577;      // of the painting
+    this.baseFov = 21.8;
+    this.world = false;
+    this.pointer = new THREE.Vector2(0, 0);
+    this.drift = new THREE.Vector2(0, 0);
+    this.look = { yaw: 0, pitch: 0 };
+    this.keys = new Set();
+    this.raycaster = new THREE.Raycaster();
+    this.targets = [];
+    this.bySound = new Map();  // sound id -> materials to brighten
+    this.react = new Map();    // sound id -> { action, weight }
+    this.taps = new Map();     // element -> clip
+    this.plays = new Map();    // element -> play_ clip (one orchestra hit)
+    this.captures = new Map(); // element -> capture_ clip
+    this.flash = new Map();    // sound id -> brightness that decays
+    this.spots = [];
+    this.alpha = new WeakMap();
+    this.hovered = null;
+    this.awake = 0;
+    this.busySky = false;      // the intro is playing, so the sky must not react yet
+
+    const el = this.renderer.domElement;
+    el.tabIndex = 0;
+    el.style.outline = 'none';
+    el.addEventListener('pointerdown', (e) => this.down(e));
+    el.addEventListener('pointermove', (e) => this.move(e));
+    el.addEventListener('pointerup', (e) => this.up(e));
+    el.addEventListener('pointerleave', () => { if (!this.drag) { this.pointer.set(0, 0); this.setHover(null); } });
+    el.addEventListener('dblclick', () => this.goHome());
+    el.addEventListener('wheel', (e) => { if (this.world) { e.preventDefault(); this.walk(-e.deltaY * 0.06, 0); } }, { passive: false });
+    el.addEventListener('keydown', (e) => this.keys.add(e.key.toLowerCase()));
+    el.addEventListener('keyup', (e) => this.keys.delete(e.key.toLowerCase()));
+    el.addEventListener('blur', () => this.keys.clear());
+    new ResizeObserver(() => this.resize()).observe(container);
+    this.resize();
+  }
+
+  // Tries each URL in turn, so an approved export wins over a draft.
+  async load(urls) {
+    const loader = new GLTFLoader();
+    let gltf = null;
+    for (const url of urls) {
+      try { gltf = await loader.loadAsync(url); break; } catch { /* try the next */ }
+    }
+    if (!gltf) return false;
+    this.scene.add(gltf.scene);
+    this.world = gltf.animations.some((c) => c.name === 'flow');
+
+    const cam = gltf.cameras?.[0];
+    if (cam) {
+      cam.updateWorldMatrix(true, false);
+      cam.getWorldPosition(this.camera.position);
+      cam.getWorldQuaternion(this.camera.quaternion);
+      this.baseFov = cam.fov;
+      this.aspect = cam.aspect || this.aspect;
+      this.camera.near = cam.near;
+      this.camera.far = Math.max(cam.far, this.world ? 3000 : 100);
+    }
+    this.home = { position: this.camera.position.clone(), quaternion: this.camera.quaternion.clone() };
+    this.where = this.home.position.clone();
+
+    const shared = new Map(); // one tinted material per sound and source material
+    gltf.scene.traverse((o) => {
+      if (!o.isMesh) return;
+      // A tagged object with several materials arrives as a group of meshes,
+      // with the tag on the group, so look up the tree for it.
+      let sound = o.userData.sound;
+      for (let p = o.parent; !sound && p; p = p.parent) sound = p.userData.sound;
+      if (sound) o.userData.sound = sound;
+      if (this.world) {
+        o.renderOrder = o.material.transparent ? 10 : 0;
+      } else {
+        // Layer number sets draw order, back to front, so blended paint stacks cleanly.
+        let layer = 0;
+        for (let p = o; p; p = p.parent) {
+          const m = /^layer_(\d+)/.exec(p.name);
+          if (m) { layer = Number(m[1]); break; }
+        }
+        o.renderOrder = (20 - layer) * 100 + Math.round(o.getWorldPosition(new THREE.Vector3()).z * 100);
+      }
+      if (sound) {
+        const key = `${sound}|${o.material.uuid}`;
+        if (!shared.has(key)) {
+          const m = o.material.clone();
+          shared.set(key, m);
+          if (!this.bySound.has(sound)) this.bySound.set(sound, []);
+          this.bySound.get(sound).push(m);
+        }
+        o.material = shared.get(key);
+      }
+      if (o.material.transparent) o.material.depthWrite = false;
+      // Untagged solid surfaces block what is behind them. Untagged brush
+      // strokes, glows and contour shells are decoration laid over tagged
+      // objects, so in a world they are ignored for clicks.
+      const decoration = this.world && ['m_outline', 'm_strokes', 'm_glow'].includes(o.material.name);
+      if (sound || !decoration) this.targets.push(o);
+    });
+
+    this.mixer = new THREE.AnimationMixer(gltf.scene);
+    this.mixer.addEventListener('finished', (e) => {
+      if (e.action === this.intro) { this.intro.stop(); this.busySky = false; }
+    });
+    for (const clip of gltf.animations) {
+      const [kind, ...rest] = clip.name.split('_');
+      const element = rest.join('_');
+      if (clip.name === 'idle') this.mixer.clipAction(clip).play();
+      else if (clip.name === 'flow') { this.flow = this.mixer.clipAction(clip); this.flow.play(); }
+      else if (clip.name === 'intro') this.intro = this.mixer.clipAction(clip);
+      else if (kind === 'react') {
+        const sound = [...this.bySound.keys()].find((id) => id.endsWith('.' + element));
+        if (!sound) continue;
+        const action = this.mixer.clipAction(clip);
+        action.setEffectiveWeight(0);
+        action.play();
+        this.react.set(sound, { action, weight: 0 });
+      } else if (kind === 'tap') this.taps.set(element, clip);
+      else if (kind === 'play') this.plays.set(element, clip);
+      else if (kind === 'capture') this.captures.set(element, clip);
+    }
+    if (!this.world) this.addSpots(gltf.scene);
+    this.resize();
+    return true;
+  }
+
+  // Play the scene's opening once (the sky assembling from flecks of paint).
+  enter() {
+    if (!this.intro || this.entered) return;
+    this.entered = true;
+    this.busySky = true;
+    this.intro.setLoop(THREE.LoopOnce, 1);
+    this.intro.reset().play();
+  }
+
+  // Soft glowing dots that show where a layered painting can be heard. Rare
+  // finds get none: you have to look.
+  addSpots(root) {
+    const tex = glowTexture();
+    root.traverse((mesh) => {
+      const sound = mesh.userData.sound;
+      if (!mesh.isMesh || !sound || this.rare.has(sound) || /_win_/.test(mesh.name)) return;
+      const box = new THREE.Box3().setFromObject(mesh);
+      const size = box.getSize(new THREE.Vector3());
+      const sprite = new THREE.Sprite(new THREE.SpriteMaterial({
+        map: tex, transparent: true, opacity: 0, depthTest: false, depthWrite: false, blending: THREE.AdditiveBlending,
+      }));
+      const s = THREE.MathUtils.clamp(Math.min(size.x, size.y) * 0.9, 0.06, 0.16);
+      sprite.position.copy(box.getCenter(new THREE.Vector3()));
+      sprite.renderOrder = 99999;
+      sprite.userData = { sound, phase: Math.random() * 6.28, base: s };
+      this.scene.add(sprite);
+      this.spots.push(sprite);
+    });
+  }
+
+  resize() {
+    const cw = this.container.clientWidth || 1;
+    const ch = this.container.clientHeight || 1;
+    const el = this.renderer.domElement;
+    if (this.world) {
+      // A world fills its box. If the box is narrower than the painting, widen
+      // the view so the painting's width still fits.
+      this.renderer.setSize(cw, ch);
+      el.style.left = el.style.top = '0px';
+      const view = cw / ch, half = Math.tan(THREE.MathUtils.degToRad(this.baseFov / 2));
+      this.camera.aspect = view;
+      this.camera.fov = THREE.MathUtils.radToDeg(2 * Math.atan(view >= this.aspect ? half : (half * this.aspect) / view));
+    } else {
+      // A layered scene shows exactly what cam_main frames, letterboxed: it
+      // only keeps a little real paint in reserve beyond that frame.
+      const w = Math.min(cw, ch * this.aspect), h = w / this.aspect;
+      this.renderer.setSize(w, h);
+      el.style.left = `${(cw - w) / 2}px`;
+      el.style.top = `${(ch - h) / 2}px`;
+      this.camera.aspect = this.aspect;
+      this.camera.fov = this.baseFov;
+    }
+    this.camera.updateProjectionMatrix();
+  }
+
+  // ---- pointer: click to hear, drag to look around (worlds only) ----
+
+  locate(e) {
+    const r = this.renderer.domElement.getBoundingClientRect();
+    this.pointer.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+  }
+
+  down(e) {
+    this.renderer.domElement.focus();
+    this.press = { x: e.clientX, y: e.clientY, lx: e.clientX, ly: e.clientY, moved: false };
+    if (this.world) { this.drag = true; this.renderer.domElement.setPointerCapture(e.pointerId); }
+  }
+
+  move(e) {
+    this.locate(e);
+    if (this.drag && this.press) {
+      const p = this.press;
+      if (!p.moved && Math.hypot(e.clientX - p.x, e.clientY - p.y) < 5) return;
+      p.moved = true;
+      // Drag the scene: pull right to turn left, like dragging a photo.
+      const k = THREE.MathUtils.degToRad(this.camera.fov) / this.renderer.domElement.clientHeight;
+      this.look.yaw = THREE.MathUtils.clamp(this.look.yaw - (e.clientX - p.lx) * k, -LOOK.yaw, LOOK.yaw);
+      this.look.pitch = THREE.MathUtils.clamp(this.look.pitch + (e.clientY - p.ly) * k, -LOOK.down, LOOK.up);
+      p.lx = e.clientX; p.ly = e.clientY;
+      this.renderer.domElement.style.cursor = 'grabbing';
+      return;
+    }
+    this.setHover(this.pick());
+  }
+
+  up(e) {
+    this.drag = false;
+    const press = this.press;
+    this.press = null;
+    if (!press || press.moved) return;
+    this.locate(e);
+    const hit = this.pick();
+    if (hit) this.onTap?.(hit.object.userData.sound, { object: hit.object, name: hit.object.name });
+  }
+
+  goHome() {
+    if (!this.world) return;
+    this.look.yaw = this.look.pitch = 0;
+    this.where.copy(this.home.position);
+  }
+
+  // Move along the ground: forward and sideways in metres, staying inside the valley.
+  walk(forward, sideways) {
+    const dir = new THREE.Vector3();
+    this.camera.getWorldDirection(dir);
+    dir.y = 0;
+    dir.normalize();
+    const right = new THREE.Vector3(-dir.z, 0, dir.x);
+    this.where.addScaledVector(dir, forward).addScaledVector(right, sideways);
+    const flat = new THREE.Vector2(this.where.x - this.home.position.x, this.where.z - this.home.position.z);
+    if (flat.length() > ROAM.radius) {
+      flat.setLength(ROAM.radius);
+      this.where.x = this.home.position.x + flat.x;
+      this.where.z = this.home.position.z + flat.y;
+    }
+  }
+
+  // The front-most tagged object under the pointer. In a world, thin things
+  // like the steeple are hard to hit, so if the pointer is on sky or nothing,
+  // look a few pixels around it for something more specific.
+  pick(point = this.pointer) {
+    const hit = this.pickAt(point);
+    if (!this.world || (hit && !hit.object.userData.sound.endsWith('.sky'))) return hit;
+    const r = 14 / this.renderer.domElement.clientHeight * 2, near = new THREE.Vector2();
+    for (let i = 0; i < 8; i++) {
+      near.set(point.x + Math.cos(i * 0.785) * r / this.camera.aspect, point.y + Math.sin(i * 0.785) * r);
+      const other = this.pickAt(near);
+      if (other && !other.object.userData.sound.endsWith('.sky')) return other;
+    }
+    return hit;
+  }
+
+  // Where a sound can be pointed at on screen right now, in pixels from the
+  // container's top left, or null if none of it is in view. Used by the guide
+  // to ring the next thing to click. Checked a few times a second.
+  anchor(sound) {
+    if (!this.home) return null;
+    const cache = (this.anchors ??= new Map()), now = performance.now(), old = cache.get(sound);
+    if (old && now - old.at < 300) return old.value;
+    if (!this.centers) {
+      this.centers = new Map();
+      this.targets.forEach((o) => {
+        const id = o.userData.sound;
+        if (!id) return;
+        if (!this.centers.has(id)) this.centers.set(id, []);
+        this.centers.get(id).push(new THREE.Box3().setFromObject(o).getCenter(new THREE.Vector3()));
+      });
+    }
+    this.camera.updateMatrixWorld();
+    const el = this.renderer.domElement, found = [];
+    const hits = (x, y) => this.pick(new THREE.Vector2(x, y))?.object.userData.sound === sound;
+    // First the middles of its own objects, nearest the centre of the view first.
+    const seen = (this.centers.get(sound) ?? []).map((c) => c.clone().project(this.camera))
+      .filter((v) => v.z < 1 && Math.abs(v.x) < 0.9 && v.y > -0.72 && v.y < 0.78)
+      .sort((a, b) => Math.hypot(a.x, a.y - 0.15) - Math.hypot(b.x, b.y - 0.15)).slice(0, 14);
+    const own = seen.find((v) => hits(v.x, v.y));
+    if (own) found.push([own.x, own.y]);
+    // Otherwise sweep the view (the sky is everywhere and nowhere in particular).
+    if (!found.length) for (let y = -0.6; y <= 0.75; y += 0.225) for (let x = -0.8; x <= 0.81; x += 0.2) if (hits(x, y)) found.push([x, y]);
+    let value = null;
+    if (found.length) {
+      const cx = found.reduce((a, p) => a + p[0], 0) / found.length, cy = found.reduce((a, p) => a + p[1], 0) / found.length;
+      const [x, y] = found.sort((a, b) => Math.hypot(a[0] - cx, a[1] - cy) - Math.hypot(b[0] - cx, b[1] - cy))[0];
+      value = { x: el.offsetLeft + ((x + 1) / 2) * el.clientWidth, y: el.offsetTop + ((1 - y) / 2) * el.clientHeight };
+    }
+    cache.set(sound, { at: now, value });
+    return value;
+  }
+
+  pickAt(point) {
+    this.raycaster.setFromCamera(point, this.camera);
+    const hits = this.raycaster.intersectObjects(this.targets, false);
+    if (this.world) {
+      // The sky's wind bands lie over the stars and moon, so keep looking past
+      // sky for something more specific; solid untagged ground and hills block.
+      let sky = null;
+      for (const hit of hits) {
+        const sound = hit.object.userData.sound;
+        if (!sound) break;
+        if (!sound.endsWith('.sky')) return hit;
+        sky ??= hit;
+      }
+      return sky;
+    }
+    // Layered: ignore the transparent parts of each cut-out; untagged paint
+    // (the hills) lets the click through to what is behind.
+    hits.sort((a, b) => b.object.renderOrder - a.object.renderOrder);
+    for (const hit of hits) {
+      if (hit.object.userData.sound && this.opaqueAt(hit)) return hit;
+    }
+    return null;
+  }
+
+  opaqueAt(hit) {
+    const map = hit.object.material.map;
+    if (!map?.image || !hit.uv || !hit.object.material.transparent) return true;
+    let a = this.alpha.get(map);
+    if (!a) {
+      const w = 256, h = Math.max(1, Math.round((256 * map.image.height) / map.image.width));
+      const c = document.createElement('canvas');
+      c.width = w; c.height = h;
+      const g = c.getContext('2d', { willReadFrequently: true });
+      g.drawImage(map.image, 0, 0, w, h);
+      a = { w, h, data: g.getImageData(0, 0, w, h).data };
+      this.alpha.set(map, a);
+    }
+    const uv = hit.uv.clone();
+    map.transformUv(uv);
+    const x = Math.min(a.w - 1, Math.max(0, Math.floor(uv.x * a.w)));
+    const y = Math.min(a.h - 1, Math.max(0, Math.floor((map.flipY ? uv.y : 1 - uv.y) * a.h)));
+    return a.data[(y * a.w + x) * 4 + 3] > 40;
+  }
+
+  setHover(hit) {
+    const sound = hit?.object.userData.sound ?? null;
+    this.renderer.domElement.style.cursor = sound ? 'pointer' : this.world ? 'grab' : 'default';
+    if (sound === this.hovered) return;
+    this.hovered = sound;
+    this.onHover?.(sound, hit ? { name: hit.object.name } : null);
+  }
+
+  // ---- reactions ----
+
+  once(clip, { clamp = false, reverse = false } = {}) {
+    const action = this.mixer.clipAction(clip);
+    action.setLoop(THREE.LoopOnce, 1);
+    action.clampWhenFinished = clamp;
+    action.timeScale = reverse ? -1 : 1;
+    action.reset();
+    if (reverse) action.time = clip.duration;
+    action.play();
+  }
+
+  // Feedback for a click. If the clicked object has its own tracks in the clip
+  // (one star out of eleven), only those play.
+  tap(sound, { object } = {}) {
+    const element = sound.split('.')[1];
+    const clip = this.taps.get(element);
+    if (!clip || !this.mixer || (element === 'sky' && this.busySky)) return;
+    let use = clip;
+    if (object) {
+      const own = clip.tracks.filter((t) => t.name.startsWith(object.name + '.'));
+      if (own.length && own.length < clip.tracks.length) {
+        const start = Math.min(...own.map((t) => t.times[0]));
+        use = new THREE.AnimationClip(`${clip.name}:${object.name}`, -1, own.map((t) => t.clone().shift(-start)));
+        use.resetDuration();
+      }
+    }
+    this.once(use);
+  }
+
+  // One note of a sound's part was just played: a quick flash, and the
+  // animal's hit if the scene has one.
+  pulse(sound, loudness = 1) {
+    this.flash.set(sound, Math.max(this.flash.get(sound) ?? 0, 0.5 * loudness));
+    const clip = this.plays.get(sound.split('.')[1]);
+    if (clip && this.mixer) this.once(clip);
+  }
+
+  // The capture moment: leaves part and the animal steps out, and stays out.
+  capture(sound, shown = true) {
+    const clip = this.captures.get(sound.split('.')[1]);
+    if (clip && this.mixer) this.once(clip, { clamp: true, reverse: !shown });
+  }
+
+  // levels: { soundId: 0..1 } from the audio engine. rate: crank speed, signed.
+  update(dt, levels, rate, awake) {
+    this.awake += ((awake ? 1 : 0) - this.awake) * Math.min(1, dt * 2);
+    if (this.mixer) {
+      this.react.forEach((r, sound) => {
+        const want = sound.endsWith('.sky') && this.busySky ? 0 : Math.min(1, (levels[sound] ?? 0) * 1.6);
+        r.weight += (want - r.weight) * Math.min(1, dt * (want > r.weight ? 8 : 2.5));
+        r.action.setEffectiveWeight(r.weight);
+        r.action.timeScale = rate;
+      });
+      if (this.flow) this.flow.timeScale = rate;
+      this.mixer.update(dt);
+    }
+    const t = performance.now() / 1000;
+    this.spots.forEach((s) => {
+      const lit = this.hovered === s.userData.sound ? 1 : 0;
+      const pulse = 0.5 + 0.5 * Math.sin(t * 1.8 + s.userData.phase);
+      s.material.opacity = this.awake * (0.25 + 0.35 * pulse + 0.4 * lit);
+      const k = s.userData.base * (1 + 0.25 * pulse + 0.4 * lit);
+      s.scale.set(k, k, 1);
+    });
+    this.bySound.forEach((materials, sound) => {
+      const f = (this.flash.get(sound) ?? 0) * Math.exp(-dt * 6);
+      this.flash.set(sound, f);
+      const v = 1 + (this.hovered === sound ? 0.22 : 0) + (levels[sound] ?? 0) * 0.25 + f;
+      materials.forEach((m) => m.color.setScalar(v));
+    });
+
+    if (this.home && this.world) {
+      const k = this.keys, step = ROAM.speed * dt;
+      const f = (k.has('w') || k.has('arrowup') ? 1 : 0) - (k.has('s') || k.has('arrowdown') ? 1 : 0);
+      const s = (k.has('d') || k.has('arrowright') ? 1 : 0) - (k.has('a') || k.has('arrowleft') ? 1 : 0);
+      if (f || s) this.walk(f * step, s * step);
+      this.camera.position.lerp(this.where, Math.min(1, dt * 6));
+      // Turn from the painting's own line of sight: yaw about the vertical, then pitch.
+      const yaw = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -this.look.yaw);
+      const pitch = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), this.look.pitch);
+      this.camera.quaternion.copy(yaw).multiply(this.home.quaternion).multiply(pitch);
+    } else if (this.home) {
+      this.drift.lerp(this.pointer, Math.min(1, dt * 2));
+      this.camera.position.set(this.home.position.x + this.drift.x * 0.045, this.home.position.y + this.drift.y * 0.03, this.home.position.z);
+      this.camera.lookAt(0, 0, -0.2);
+    }
+    this.renderer.render(this.scene, this.camera);
+  }
+}
+
+function glowTexture() {
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const g = c.getContext('2d');
+  const grad = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+  grad.addColorStop(0, 'rgba(255,250,225,0.9)');
+  grad.addColorStop(0.25, 'rgba(255,240,190,0.45)');
+  grad.addColorStop(1, 'rgba(255,230,160,0)');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 128, 128);
+  return new THREE.CanvasTexture(c);
+}
