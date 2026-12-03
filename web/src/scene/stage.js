@@ -12,6 +12,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 //            cam_main, which is the painting's own viewpoint
 
 const LOOK = { yaw: 1.9, up: 0.9, down: 0.45 };   // how far you can turn, in radians
+const STEP_IN = 0.12;                             // how much of the way to a hotspot you move when stepping in
 const ROAM = { radius: 200, speed: 22 };           // how far you can walk, metres and metres a second
 
 export class Stage {
@@ -191,6 +192,7 @@ export class Stage {
     const el = this.renderer.domElement;
     let best = null, bestD = reach;
     for (const dot of this.dots) {
+      if (this.zoom.want > 0 && dot.sound !== this.zoom.sound) continue;
       const v = dot.point.clone().project(this.camera);
       if (v.z > 1) continue;
       const d = Math.hypot(((v.x - point.x) / 2) * el.clientWidth, ((v.y - point.y) / 2) * el.clientHeight);
@@ -498,8 +500,9 @@ export class Stage {
       const core = 0.022 * (1 + 0.25 * lit), halo = 0.085 * (1 + 0.22 * breath + 1.1 * level + 0.35 * lit);
       dot.core.scale.set(core, core, 1);
       dot.halo.scale.set(halo, halo, 1);
-      dot.core.material.opacity = this.awake;
-      dot.halo.material.opacity = this.awake * (0.75 + 0.15 * breath + 0.1 * Math.min(1, level * 2 + lit));
+      const shown = this.awake * (dot.sound === this.zoom.sound ? 1 : Math.max(0, 1 - this.zoom.now * 2.5));
+      dot.core.material.opacity = shown;
+      dot.halo.material.opacity = shown * (0.75 + 0.15 * breath + 0.1 * Math.min(1, level * 2 + lit));
     }
     this.bySound.forEach((materials, sound) => {
       const f = (this.flash.get(sound) ?? 0) * Math.exp(-dt * 6);
@@ -520,14 +523,14 @@ export class Stage {
       const yaw = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -this.look.yaw);
       const pitch = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), this.look.pitch);
       this.camera.quaternion.copy(yaw).multiply(this.home.quaternion).multiply(pitch);
-      // Stepping in towards a hotspot: glide most of the way there and turn to face it.
+      // Stepping in towards a hotspot: turn so it sits in the middle of the view, and move only a little closer.
       const z = this.zoom, dot = this.dots.find((d) => d.sound === z.sound);
       z.now += (z.want - z.now) * Math.min(1, dt * 3.2);
       if (dot && z.now > 0.002) {
         const k = z.now * z.now * (3 - 2 * z.now);
         const facing = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(this.spot, dot.point, new THREE.Vector3(0, 1, 0)));
         this.camera.quaternion.slerp(facing, k);
-        this.camera.position.lerpVectors(this.spot, dot.point, 0.62 * k);
+        this.camera.position.lerpVectors(this.spot, dot.point, STEP_IN * k);
       }
     } else if (this.home) {
       this.drift.lerp(this.pointer, Math.min(1, dt * 2));

@@ -86,9 +86,17 @@ export class FlatStage {
     const z = this.zoom, at = this.spots.find((s) => s.sound === z.sound)?.el;
     z.now += (z.want - z.now) * Math.min(1, dt * 3.2);
     if (at) {
-      const k = z.now * z.now * (3 - 2 * z.now);
+      // A small step in: slide the hotspot to the middle of the view and enlarge a little around it.
+      const k = z.now * z.now * (3 - 2 * z.now), u = parseFloat(at.style.left) / 100, v = parseFloat(at.style.top) / 100;
+      const box = this.container.getBoundingClientRect(), w = this.frame.offsetWidth, h = this.frame.offsetHeight;
+      const dx = (box.width / 2 - ((box.width - w) / 2 + u * w)) * k, dy = (box.height / 2 - ((box.height - h) / 2 + v * h)) * k;
       this.frame.style.transformOrigin = `${at.style.left} ${at.style.top}`;
-      this.frame.style.transform = k > 0.002 ? `scale(${1 + 1.9 * k})` : '';
+      this.frame.style.transform = k > 0.002 ? `translate(${dx.toFixed(1)}px, ${dy.toFixed(1)}px) scale(${(1 + 0.45 * k).toFixed(3)})` : '';
+    }
+    // The other hotspots fade away while one is being visited.
+    for (const s of this.spots) {
+      s.el.style.opacity = s.sound === z.sound ? 1 : Math.max(0, 1 - z.now * 2.5);
+      s.el.style.pointerEvents = z.want > 0 && s.sound !== z.sound ? 'none' : '';
     }
     this.flash.forEach((f, sound) => this.flash.set(sound, f * Math.exp(-dt * 6)));
     for (const s of this.spots) {

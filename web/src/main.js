@@ -26,7 +26,9 @@ const ART = ARTWORKS['starry-night'];
 const id = (element) => `starry-night.${element}`;
 
 // Where each hotspot sits in the painting: [across, down], 0 to 1 from the top left.
-const DOTS = { sky: [0.5, 0.37], cypress: [0.21, 0.71], stars: [0.345, 0.525], moon: [0.87, 0.165], steeple: [0.568, 0.8], village: [0.755, 0.92] };
+// The village has no hotspot: it is heard in the music (the heartbeat and a far-off dog) but is not visited.
+const DOTS = { sky: [0.5, 0.37], cypress: [0.21, 0.71], stars: [0.345, 0.525], moon: [0.87, 0.165], steeple: [0.568, 0.8] };
+const HOT = Object.keys(DOTS);
 
 // The three sounds on offer for each thing. `v` is its number in the catalog's
 // shortlist, which is also the number of the matching recording in the symphony.
@@ -243,20 +245,21 @@ function showStage() {
 
 async function buildStages() {
   const opts = {
-    onTap: (sound) => { if (state.tab === 'soundscape') setFocus(sound.split('.')[1], 1); },
-    onHover: (sound) => { state.hover = sound ? sound.split('.')[1] : null; hint(sound ? SOUNDS[sound].label : ''); },
+    // Only things with a hotspot can be visited, and only one at a time: step back before choosing another.
+    onTap: (sound) => { const e = sound.split('.')[1]; if (state.tab === 'soundscape' && HOT.includes(e) && !(state.focus.amount > 0.02 && state.focus.element !== e)) setFocus(e, 1); },
+    onHover: (sound) => { const e = sound?.split('.')[1]; state.hover = HOT.includes(e) ? e : null; hint(state.hover && state.focus.amount < 0.02 ? SOUNDS[sound].label : ''); },
     onWheel: (dy) => crank(-dy * 0.0016),
   };
   const box = (kind) => { const b = document.createElement('div'); b.className = 'stagebox'; b.dataset.kind = kind; $('#stages').appendChild(b); return b; };
   // The painting as it hangs, with the same hotspots.
   const [u0, v0, u1, v1] = ART.flat.crop;
   stages.flat = new FlatStage(box('flat'), opts);
-  await stages.flat.load(ART.flat, ELEMENTS.map((e) => ({ ...SOUNDS[id(e)], rare: false, spots: [[u0 + DOTS[e][0] * (u1 - u0), v0 + DOTS[e][1] * (v1 - v0), 0.01]] })));
+  await stages.flat.load(ART.flat, HOT.map((e) => ({ ...SOUNDS[id(e)], rare: false, spots: [[u0 + DOTS[e][0] * (u1 - u0), v0 + DOTS[e][1] * (v1 - v0), 0.01]] })));
   showStage();
   // The 3D scene.
   const world = new Stage(box('world'), opts);
   if (await world.load(ART.scene)) {
-    world.placeDots(Object.fromEntries(ELEMENTS.map((e) => [id(e), DOTS[e]])));
+    world.placeDots(Object.fromEntries(HOT.map((e) => [id(e), DOTS[e]])));
     stages.world = world;
   } else {
     world.renderer.domElement.parentElement.remove();
