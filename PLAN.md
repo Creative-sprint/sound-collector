@@ -108,3 +108,13 @@ Nicole asked for four parts, built in order, perfecting The Starry Night first.
 4. **Scanner.** "Scan an artwork" takes a camera frame or a photo. `server/scan.mjs` (inside the dev server, keys from `.env`) asks Claude what the work is and what in it could make a sound, then looks the work up through MoMA's artist search. A prepared work opens its 3D scene; anything else opens as the photo with clickable spots, with voices from the shared library by kind of thing (`src/data/library.js`).
 
 Not done: composed music and a studio for scanned works; scanned works are forgotten on reload; The Dream has one voice per part in its symphony and still uses the flat image.
+
+## Update, 2026-12-03 afternoon: the walkthrough flow
+
+Nicole gave a demo walkthrough and a mock-up, and the app was rebuilt around it (`web/src/main.js` is new; the earlier guide, tray, studio and scanned-artwork views are in git history at commit 961cfa1).
+
+- Landing page is a full-screen scanner. Scanning The Starry Night opens the 3D scene with the whole Lullaby and all six sounds playing.
+- One glowing hotspot per element, at set places in the painting (`DOTS` in `main.js`), in both the 3D scene and the flat original.
+- The crank box types `]` and `[`. Each `]` steps towards the cypress; past 55% the music stops and only that sound plays, and a glass panel opens (pause, volume, name between two rings that pulse with the sound, description). The rings step through three sounds per element (`VOICES`). Scroll and clicking a hotspot do the same.
+- Top bar: Your soundscape, Collection (other visitors' soundscapes, plus "Add yours"), See original (3D or flat).
+- On a hosted copy there is no recognition (no server for the key): any scan opens The Starry Night.

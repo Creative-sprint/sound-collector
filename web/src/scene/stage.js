@@ -15,10 +15,13 @@ const LOOK = { yaw: 1.9, up: 0.9, down: 0.45 };   // how far you can turn, in ra
 const ROAM = { radius: 200, speed: 22 };           // how far you can walk, metres and metres a second
 
 export class Stage {
-  constructor(container, { onTap, onHover, rare = new Set() }) {
+  constructor(container, { onTap, onHover, onWheel, rare = new Set() }) {
     this.container = container;
     this.onTap = onTap;
     this.onHover = onHover;
+    this.onWheel = onWheel;
+    this.dots = [];            // designated hotspots: { sound, point, core, halo }
+    this.zoom = { sound: null, want: 0, now: 0 };
     this.rare = rare;
     this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
     this.renderer.setPixelRatio(Math.min(2, window.devicePixelRatio));
@@ -55,7 +58,10 @@ export class Stage {
     el.addEventListener('pointerup', (e) => this.up(e));
     el.addEventListener('pointerleave', () => { if (!this.drag) { this.pointer.set(0, 0); this.setHover(null); } });
     el.addEventListener('dblclick', () => this.goHome());
-    el.addEventListener('wheel', (e) => { if (this.world) { e.preventDefault(); this.walk(-e.deltaY * 0.06, 0); } }, { passive: false });
+    el.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      if (this.onWheel) this.onWheel(e.deltaY); else if (this.world) this.walk(-e.deltaY * 0.06, 0);
+    }, { passive: false });
     el.addEventListener('keydown', (e) => this.keys.add(e.key.toLowerCase()));
     el.addEventListener('keyup', (e) => this.keys.delete(e.key.toLowerCase()));
     el.addEventListener('blur', () => this.keys.clear());
@@ -150,6 +156,52 @@ export class Stage {
     return true;
   }
 
+  // Designated hotspots: one glowing dot per sound, at the place in the
+  // painting given as [u, v] (0-1 from the top left). Each is pinned to
+  // whatever the painting's own viewpoint sees there, so it stays on its
+  // object as you move.
+  placeDots(designs) {
+    const view = new THREE.PerspectiveCamera(this.baseFov, this.aspect, this.camera.near, this.camera.far);
+    view.position.copy(this.home.position);
+    view.quaternion.copy(this.home.quaternion);
+    view.updateMatrixWorld();
+    const real = this.camera, tex = dotTexture(), halo = glowTexture();
+    this.camera = view;
+    for (const [sound, [u, v]] of Object.entries(designs)) {
+      let hit = null;
+      // Look at the given place, then in widening rings around it, for this sound's object.
+      for (let ring = 0; ring < 7 && !hit; ring++) {
+        for (let k = 0; k < (ring ? 8 : 1) && !hit; k++) {
+          const p = new THREE.Vector2(2 * u - 1 + Math.cos(k * 0.785) * ring * 0.03, 1 - 2 * v + Math.sin(k * 0.785) * ring * 0.03);
+          const h = this.pickAt(p);
+          if (h?.object.userData.sound === sound) hit = h;
+        }
+      }
+      if (!hit) continue;
+      const make = (map, blending) => new THREE.Sprite(new THREE.SpriteMaterial({ map, transparent: true, depthTest: false, depthWrite: false, sizeAttenuation: false, blending }));
+      const dot = { sound, point: hit.point.clone(), halo: make(halo, THREE.AdditiveBlending), core: make(tex, THREE.NormalBlending), phase: Math.random() * 6.28 };
+      for (const s of [dot.halo, dot.core]) { s.position.copy(dot.point); s.renderOrder = 100000; this.scene.add(s); }
+      this.dots.push(dot);
+    }
+    this.camera = real;
+  }
+
+  // The hotspot within reach of a pointer position (in -1..1 view units), if any.
+  dotNear(point, reach = 34) {
+    const el = this.renderer.domElement;
+    let best = null, bestD = reach;
+    for (const dot of this.dots) {
+      const v = dot.point.clone().project(this.camera);
+      if (v.z > 1) continue;
+      const d = Math.hypot(((v.x - point.x) / 2) * el.clientWidth, ((v.y - point.y) / 2) * el.clientHeight);
+      if (d < bestD) { best = dot; bestD = d; }
+    }
+    return best;
+  }
+
+  // Step towards a sound's hotspot: amount 0 is where you were, 1 is close up.
+  focus(sound, amount) { this.zoom.sound = sound ?? this.zoom.sound; this.zoom.want = Math.max(0, Math.min(1, amount)); }
+
   // Play the scene's opening once (the sky assembling from flecks of paint).
   enter() {
     if (!this.intro || this.entered) return;
@@ -232,7 +284,8 @@ export class Stage {
       this.renderer.domElement.style.cursor = 'grabbing';
       return;
     }
-    this.setHover(this.pick());
+    const dot = this.dotNear(this.pointer);
+    this.setHover(dot ? { object: { userData: { sound: dot.sound }, name: 'dot' } } : this.pick());
   }
 
   up(e) {
@@ -241,6 +294,8 @@ export class Stage {
     this.press = null;
     if (!press || press.moved) return;
     this.locate(e);
+    const dot = this.dotNear(this.pointer);
+    if (dot) return this.onTap?.(dot.sound, { dot: true });
     const hit = this.pick();
     if (hit) this.onTap?.(hit.object.userData.sound, { object: hit.object, name: hit.object.name });
   }
@@ -436,6 +491,16 @@ export class Stage {
       const k = s.userData.base * (1 + 0.25 * pulse + 0.4 * lit);
       s.scale.set(k, k, 1);
     });
+    // Hotspots: a steady white point with a halo that breathes, and swells with its sound.
+    for (const dot of this.dots) {
+      const level = levels[dot.sound] ?? 0, lit = this.hovered === dot.sound ? 1 : 0;
+      const breath = 0.5 + 0.5 * Math.sin(t * 2.2 + dot.phase);
+      const core = 0.022 * (1 + 0.25 * lit), halo = 0.085 * (1 + 0.22 * breath + 1.1 * level + 0.35 * lit);
+      dot.core.scale.set(core, core, 1);
+      dot.halo.scale.set(halo, halo, 1);
+      dot.core.material.opacity = this.awake;
+      dot.halo.material.opacity = this.awake * (0.75 + 0.15 * breath + 0.1 * Math.min(1, level * 2 + lit));
+    }
     this.bySound.forEach((materials, sound) => {
       const f = (this.flash.get(sound) ?? 0) * Math.exp(-dt * 6);
       this.flash.set(sound, f);
@@ -448,11 +513,22 @@ export class Stage {
       const f = (k.has('w') || k.has('arrowup') ? 1 : 0) - (k.has('s') || k.has('arrowdown') ? 1 : 0);
       const s = (k.has('d') || k.has('arrowright') ? 1 : 0) - (k.has('a') || k.has('arrowleft') ? 1 : 0);
       if (f || s) this.walk(f * step, s * step);
-      this.camera.position.lerp(this.where, Math.min(1, dt * 6));
+      this.spot ??= this.where.clone();
+      this.spot.lerp(this.where, Math.min(1, dt * 6));
+      this.camera.position.copy(this.spot);
       // Turn from the painting's own line of sight: yaw about the vertical, then pitch.
       const yaw = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -this.look.yaw);
       const pitch = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), this.look.pitch);
       this.camera.quaternion.copy(yaw).multiply(this.home.quaternion).multiply(pitch);
+      // Stepping in towards a hotspot: glide most of the way there and turn to face it.
+      const z = this.zoom, dot = this.dots.find((d) => d.sound === z.sound);
+      z.now += (z.want - z.now) * Math.min(1, dt * 3.2);
+      if (dot && z.now > 0.002) {
+        const k = z.now * z.now * (3 - 2 * z.now);
+        const facing = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(this.spot, dot.point, new THREE.Vector3(0, 1, 0)));
+        this.camera.quaternion.slerp(facing, k);
+        this.camera.position.lerpVectors(this.spot, dot.point, 0.62 * k);
+      }
     } else if (this.home) {
       this.drift.lerp(this.pointer, Math.min(1, dt * 2));
       this.camera.position.set(this.home.position.x + this.drift.x * 0.045, this.home.position.y + this.drift.y * 0.03, this.home.position.z);
@@ -460,6 +536,21 @@ export class Stage {
     }
     this.renderer.render(this.scene, this.camera);
   }
+}
+
+// A crisp white point for the middle of a hotspot.
+function dotTexture() {
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const g = c.getContext('2d');
+  const grad = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  grad.addColorStop(0, 'rgba(255,255,255,1)');
+  grad.addColorStop(0.55, 'rgba(255,255,255,1)');
+  grad.addColorStop(0.75, 'rgba(255,255,255,0.35)');
+  grad.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 64, 64);
+  return new THREE.CanvasTexture(c);
 }
 
 function glowTexture() {

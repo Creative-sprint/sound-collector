@@ -18,7 +18,8 @@ export class Scape {
     this.next = new Map();   // sound -> time of its next hit
   }
 
-  set(members) { this.members = members.filter((m) => !m.muted); }
+  // `close`: a single sound heard up close, so struck sounds come round sooner.
+  set(members, { close = false } = {}) { this.members = members.filter((m) => !m.muted); this.close = close; }
   start() { this.on = true; }
   stop() {
     this.on = false;
@@ -41,8 +42,9 @@ export class Scape {
       const s = SOUNDS[m.sound], level = m.gain / 0.8;
       if (s.kind === 'loop') {
         const l = this.loops.get(m.sound);
-        if (l) l.voice.setGain(0.7 * level, 0.3);
-        else this.loops.set(m.sound, { variant: m.variant, voice: this.engine.voice(m.sound, m.variant, { attack: 1.6, gain: 0.7 * level, tag: 'scape' }) });
+        const g = (this.close ? 1 : 0.7) * level;
+        if (l) l.voice.setGain(g, 0.3);
+        else this.loops.set(m.sound, { variant: m.variant, voice: this.engine.voice(m.sound, m.variant, { attack: this.close ? 0.6 : 1.6, gain: g, tag: 'scape' }) });
         continue;
       }
       let at = this.next.get(m.sound);
@@ -51,13 +53,13 @@ export class Scape {
       const tune = s.role === 'melody';
       this.engine.voice(m.sound, m.variant, {
         semi: tune ? SCALE[Math.floor(Math.random() * 8)] : 0,
-        gain: (tune ? 0.4 + Math.random() * 0.4 : s.rare ? 0.45 : 0.65) * level,
+        gain: (tune ? 0.4 + Math.random() * 0.4 : s.rare && !this.close ? 0.45 : 0.7) * level,
         pan: tune ? Math.random() * 1.2 - 0.6 : undefined,
         attack: s.kind === 'hold' ? 0.05 : 0.004,
         hold: s.kind === 'hold' ? 1.4 : 0,
         tag: 'scape',
       });
-      const [a, b] = GAP[s.role] ?? [4, 8];
+      const [a, b] = this.close ? (tune ? [0.9, 2.2] : [3, 4.6]) : GAP[s.role] ?? [4, 8];
       this.next.set(m.sound, now + a + Math.random() * (b - a));
     }
   }

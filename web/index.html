@@ -2,98 +2,65 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Sound Collector</title>
-    <meta name="description" content="Step inside a painting, collect the sounds in it, and mix them into a symphony." />
+    <meta name="description" content="Scan a painting, step inside it, and hear what is in it." />
     <link rel="stylesheet" href="/src/style.css" />
   </head>
-  <body class="view-explore">
+  <body class="scanning">
     <div id="app">
+      <section id="stages"></section>
+
       <header>
         <h1>The Sound Collector</h1>
-        <nav id="tabs"></nav>
-        <div id="caption"></div>
-        <button id="scan" title="Point the camera at any artwork, or choose a photo of one">Scan an artwork</button>
-        <button id="restart" title="Clear your collection and begin the guide again">Start over</button>
-        <button id="toggle" class="primary"></button>
+        <nav id="tabs">
+          <button data-tab="soundscape" class="on">Your soundscape</button>
+          <button data-tab="collection">Collection</button>
+        </nav>
+        <button id="original"><svg viewBox="0 0 16 16" width="14" height="14"><rect x="1.5" y="2.5" width="13" height="11" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M3 11.5l3.5-4 2.5 3 1.5-1.5 2.5 2.5z" fill="currentColor"/><circle cx="11" cy="5.8" r="1.2" fill="currentColor"/></svg><span>See original</span></button>
       </header>
 
-      <main>
-        <section id="stages">
-          <div id="hint"></div>
-          <div id="ring"><i></i><i></i><span></span></div>
-          <div id="card" class="card"></div>
-          <div id="coach"><p></p><button id="skip">skip the guide</button></div>
-          <div id="tray">
-            <button id="together" title="Play or pause your sounds together"></button>
-            <div id="jars"></div>
-            <button id="tunes" title="Add or remove the music">Music <i></i></button>
-          </div>
-          <div id="veil">
-            <div>
-              <p class="eyebrow">The Sound Collector</p>
-              <h2>Experience the painting</h2>
-              <p id="vwork"></p>
-              <p class="enter">click anywhere to step inside</p>
-            </div>
-          </div>
-        </section>
-      </main>
+      <div id="hint"></div>
+      <p id="coach"></p>
 
-      <footer>
-        <div id="studio">
-          <div id="topbar">
-            <input id="title" placeholder="Name your symphony" maxlength="40" />
-            <span id="guide"></span>
-            <span class="always" title="The scene itself: wind, branches, the bell, the dog">Nature sounds <i>always on</i></span>
-            <button id="music" title="Switch the melody and beat on or off">Melody &amp; beat <i></i></button>
-            <button id="pass" title="Save this mix to your songs">Save</button>
-          </div>
-          <div id="deck">
-            <div id="songs">
-              <div class="sep"><span>Songs</span></div>
-              <div id="library"></div>
-            </div>
-            <div id="board">
-              <div id="mixer"></div>
-              <div id="transport">
-                <button id="auto" title="Play"></button>
-                <span id="time">0:00</span>
-                <div id="crank" title="Or turn it by hand: drag in a circle. Backwards plays in reverse.">
-                  <div id="arm"><div id="knob"></div></div>
-                </div>
-                <small>or turn it by hand</small>
-              </div>
-            </div>
-            <div id="inspector"></div>
-          </div>
+      <!-- The panel for one sound, heard on its own. -->
+      <aside id="panel">
+        <button id="pause" title="Pause or play"></button>
+        <label id="volume"><svg viewBox="0 0 16 16" width="14" height="14"><path d="M2 6h2.5L8 3v10L4.5 10H2z" fill="currentColor"/><path d="M10.5 5.5a3.5 3.5 0 010 5" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg><input type="range" min="0" max="1" step="0.01" /></label>
+        <div id="voice">
+          <button class="ring" data-step="-1" title="Previous sound"></button>
+          <b id="vname"></b>
+          <button class="ring" data-step="1" title="Next sound"></button>
         </div>
-      </footer>
+        <p id="vdesc"></p>
+        <p id="vcount"></p>
+        <p id="vback"></p>
+      </aside>
 
-      <div id="welcome" class="gone">
-        <div class="panel">
-          <p class="eyebrow">The Sound Collector</p>
-          <h2 id="wtitle"></h2>
-          <p id="wmaker"></p>
-          <div id="wthumbs"></div>
-          <button id="listen" class="primary">Tap to listen</button>
-          <div id="wchoice" hidden>
-            <button id="remix" class="primary">Remix this</button>
-            <button id="own">Start my own</button>
-          </div>
-          <p class="quiet">Every sound is imagined: what the scene might sound like if you could step inside it.</p>
-        </div>
-      </div>
+      <!-- What other visitors made. -->
+      <aside id="collection">
+        <h2>Collection</h2>
+        <p class="quiet">Soundscapes other visitors made from this painting.</p>
+        <div id="songs"></div>
+        <button id="keep">Add yours to the collection</button>
+      </aside>
+
+      <!-- The landing page: scan an artwork. -->
       <div id="scanner">
-        <div class="panel">
-          <button class="close" id="scanclose" title="Close">×</button>
-          <h3>Scan an artwork</h3>
-          <p class="quiet">Hold an artwork up to the camera, or choose a photo of one. Its sounds come from the shared library.</p>
-          <div id="camwrap"><video id="cam" autoplay playsinline muted></video><img id="shot" alt="" /></div>
+        <video id="cam" autoplay playsinline muted></video>
+        <img id="shot" alt="" />
+        <div class="shade"></div>
+        <div class="frame"><i></i><i></i><i></i><i></i></div>
+        <div class="top">
+          <p class="eyebrow">The Sound Collector</p>
+          <h2>Scan a painting to step inside it</h2>
+        </div>
+        <div class="bottom">
           <p id="scanstatus"></p>
-          <div class="row">
-            <button id="snap" class="primary">Scan</button>
-            <label class="filebtn">Choose a photo<input id="pick" type="file" accept="image/*" hidden /></label>
+          <button id="snap" title="Scan"></button>
+          <div class="alt">
+            <label>Choose a photo<input id="pick" type="file" accept="image/*" hidden /></label>
+            <button id="skip">Enter without scanning</button>
           </div>
         </div>
       </div>

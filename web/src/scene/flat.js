@@ -3,10 +3,12 @@
 // interface as Stage in stage.js.
 
 export class FlatStage {
-  constructor(container, { onTap, onHover, rare = new Set() }) {
+  constructor(container, { onTap, onHover, onWheel, rare = new Set() }) {
     this.container = container;
     this.onTap = onTap;
     this.onHover = onHover;
+    container.addEventListener('wheel', (e) => { if (this.frame && onWheel) { e.preventDefault(); onWheel(e.deltaY); } }, { passive: false });
+    this.zoom = { sound: null, want: 0, now: 0 };
     this.rare = rare;
     this.spots = [];
     this.flash = new Map();
@@ -51,6 +53,10 @@ export class FlatStage {
   }
 
   enter() {}
+  placeDots() {}
+
+  // Step towards a sound's hotspot: amount 0 is the whole painting, 1 is close up.
+  focus(sound, amount) { this.zoom.sound = sound ?? this.zoom.sound; this.zoom.want = Math.max(0, Math.min(1, amount)); }
 
   // Where a sound can be pointed at, in pixels from the container's top left.
   anchor(sound) {
@@ -77,6 +83,13 @@ export class FlatStage {
 
   update(dt, levels, rate, awake) {
     const t = performance.now() / 1000;
+    const z = this.zoom, at = this.spots.find((s) => s.sound === z.sound)?.el;
+    z.now += (z.want - z.now) * Math.min(1, dt * 3.2);
+    if (at) {
+      const k = z.now * z.now * (3 - 2 * z.now);
+      this.frame.style.transformOrigin = `${at.style.left} ${at.style.top}`;
+      this.frame.style.transform = k > 0.002 ? `scale(${1 + 1.9 * k})` : '';
+    }
     this.flash.forEach((f, sound) => this.flash.set(sound, f * Math.exp(-dt * 6)));
     for (const s of this.spots) {
       const pulse = 0.5 + 0.5 * Math.sin(t * 1.8 + s.phase);
