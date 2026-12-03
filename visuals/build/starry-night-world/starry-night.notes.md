@@ -2,6 +2,27 @@
 
 Status: **draft**, in `visuals/build/starry-night-world/`. This replaces the layered cut-out scene in `visuals/build/starry-night/` (kept as a fallback). Nicole asked for a walk-around 3D world modelled on her reference recordings in `screen recordings/`.
 
+## Update 2026-12-03: the sky was rebuilt (read this first; it overrides the sky parts below)
+
+Nicole's feedback: the swirls and stars did not match the painting. The sky is now the painting's own paint, not invented rings and bands.
+
+- `hs_sky` (material `m_sky`, opaque): the canvas projected onto the dome inside the painting's frame, untouched. Every star, the moon and both swirls are exactly where they are in the painting. `sky_edge` (`m_sky_soft`) feathers it out just beyond the frame.
+- `hs_sky_flow_0…5` (`m_sky_soft`, alpha `BLEND`, keep `depthWrite = false`): ribbons of the same paint lying along Van Gogh's brush strokes. At rest they sit on the paint they were cut from and cannot be seen. Morph targets `travel` and `thin`.
+- `hs_sky_gust_0…2`: wider ribbons, collapsed to nothing at rest. Morph target `gust`.
+- `hs_sky_wind_0…3` (`m_strokes`): loose strokes beyond the frame, out to about 115° either side, so a 180° look-around has sky. Nothing is behind the viewer worth seeing; limit the look to about 90° either side.
+- Stars and moon: `hs_stars_a…k`, `hs_moon` are the painted discs only. The ring meshes (`hs_stars_*_ring_*`, `hs_moon_ring_*`, `hs_sky_swirl_*`, `hs_sky_band_*`) are gone.
+- File: 11 MB, about 149k triangles, 49 meshes. Validator: 0 errors.
+
+Clips that changed:
+
+| Clip | Length | Now |
+|---|---|---|
+| `flow` | 6 s loop (was 192 s) | Morph weights on `hs_sky_flow_*` and `hs_sky_wind_*`: paint slides along the brush strokes, each group at its own point in the cycle. Scale by crank rate as before; it reverses cleanly. `glb_post.py` is no longer used. |
+| `intro` | 6 s one-shot | Morph weights on `hs_sky_gust_*` only: streaming paint that settles into the still painting. |
+| `react_sky` / `tap_sky` | 4 s loop / 1.5 s | Morph weights on `hs_sky_gust_*` only, so they no longer clash with `flow`. `intro` and `react_sky` still share meshes: one at a time. |
+
+Rebuild: `Blender -b --factory-startup --python visuals/scripts/sn_world.py [-- video]`. The previous build is kept in `visuals/build/starry-night-world-v1/` (script `sn_world_v1_rings.py`).
+
 Rebuild: run `sn_textures.py`, then `sn_world.py` in Blender, then `python3 visuals/scripts/glb_post.py <raw.glb> <flow.json> <out.glb>`. Check with `check_glb.py`.
 
 ## What changed from the contract

@@ -300,9 +300,11 @@ $('#tabs').addEventListener('click', (ev) => { if (ev.target.dataset.tab) setTab
 // cannot be reached, the painting is shown flat in its place.
 const MOMA_MODEL = '756b03a918544497b7a4ba644e37550b'; // The Starry Night, by The Museum of Modern Art, on Sketchfab
 let momaAsked = null;
-async function setView(view) {
-  if (view === 'moma' && !momaAsked) {
-    toast("Fetching MoMA's 3D model…");
+// Get MoMA's model ready. It streams from Sketchfab (its files cannot be kept on
+// this site), so it is fetched ahead of time, out of sight, as soon as the
+// visitor is inside the painting: by the time they switch to it, it is there.
+function fetchMoma() {
+  if (!momaAsked) {
     const box = document.createElement('div');
     box.className = 'stagebox';
     box.dataset.kind = 'moma';
@@ -310,13 +312,21 @@ async function setView(view) {
     const stageM = new MomaStage(box, { onTap });
     momaAsked = stageM.load(MOMA_MODEL, Object.fromEntries(HOT.map((e) => [id(e), [...DOTS[e], REACH[e]]]))).then((ok) => {
       if (ok) { stages.moma = stageM; stageM.focus(state.focus.element && id(state.focus.element), state.focus.amount); }
-      else { box.remove(); toast("MoMA's model could not be reached. Showing the painting flat."); }
+      else box.remove();
+      return ok;
     });
+  }
+  return momaAsked;
+}
+async function setView(view) {
+  if (view === 'moma' && !stages.moma) {
+    toast("Fetching MoMA's 3D model…");
+    fetchMoma().then((ok) => { if (!ok && state.view === 'moma') toast("MoMA's model could not be reached. Showing the painting flat."); });
   }
   state.view = view;
   document.querySelectorAll('#views button').forEach((b) => b.classList.toggle('on', b.dataset.view === view));
   showStage();
-  if (view === 'moma') { await momaAsked; showStage(); }
+  if (view === 'moma') { await fetchMoma(); showStage(); }
 }
 $('#views').addEventListener('click', (ev) => { if (ev.target.dataset.view) setView(ev.target.dataset.view); });
 // Which picture is on screen: the world, MoMA's model, or the flat painting standing in for either.
@@ -466,6 +476,9 @@ async function enter() {
   document.body.classList.remove('scanning');
   await Promise.all([wake(), ready]);
   await playSong('mine');
+  // On a laptop or desktop, start fetching MoMA's model now so the switch to it is instant.
+  // A phone is left alone: two 3D pictures at once is a lot for it, and it fetches on request.
+  if (Math.min(innerWidth, innerHeight) >= 600) setTimeout(fetchMoma, 1500);
   setTimeout(() => { if (state.focus.amount < 0.05 && state.tab === 'soundscape') coach('Turn the crank to step closer'); }, 5000);
 }
 

@@ -167,3 +167,6 @@ body.scanning header, body.scanning #panel, body.scanning #coach { opacity: 0; p
 body.view-moma header h1 { visibility: hidden; }
 body.view-moma header { background: none; pointer-events: none; }
 body.view-moma header nav { pointer-events: auto; }
+
+/* On MoMA's model the dots are much smaller, so the paint shows. */
+.sheet .dot { width: 6px !important; height: 6px; box-shadow: 0 0 calc(4px + var(--glow, 0) * 7px) calc(1px + var(--glow, 0) * 3px) rgba(255, 255, 255, 0.8), 0 0 14px 5px rgba(255, 244, 210, 0.3); }
