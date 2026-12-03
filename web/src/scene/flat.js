@@ -55,6 +55,51 @@ export class FlatStage {
   enter() {}
   placeDots() {}
 
+  // A soft light behind each thing, spilling round its outline. `shapes` says
+  // which cut-outs make up each sound ({ sound: [name, ...] }, files in `base`
+  // with their places in layout.json); `rings` gives a ring of light instead,
+  // for something with no edge of its own: { sound: [across, down, radius] }.
+  async halos(base, shapes, rings = {}) {
+    const layout = await (await fetch(`${base}/layout.json`)).json();
+    const W = 720, H = Math.round(W / Number(this.frame.style.getPropertyValue('--aspect')));
+    const sheet = (w = W, h = H) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
+    this.glows = [];
+    for (const sound of [...Object.keys(shapes), ...Object.keys(rings)]) {
+      // The shape itself, in white.
+      const sharp = sheet(), g = sharp.getContext('2d');
+      for (const name of shapes[sound] ?? []) {
+        const img = new Image();
+        img.src = `${base}/${name}.png`;
+        try { await img.decode(); } catch { continue; }
+        const [x0, y0, x1, y1] = layout[name];
+        g.drawImage(img, x0 * W, y0 * H, (x1 - x0) * W, (y1 - y0) * H);
+      }
+      if (rings[sound]) {
+        const [u, v, r] = rings[sound];
+        g.lineWidth = r * W * 0.3;
+        g.strokeStyle = '#fff';
+        g.beginPath(); g.arc(u * W, v * H, r * W, 0, Math.PI * 2); g.stroke();
+      }
+      g.globalCompositeOperation = 'source-in';
+      g.fillStyle = '#fff';
+      g.fillRect(0, 0, W, H);
+      // Blurred by shrinking it and stretching it back, then the shape cut out of the middle.
+      const out = sheet(), o = out.getContext('2d');
+      for (const k of rings[sound] ? [26, 40] : [14, 26]) {
+        const small = sheet(Math.ceil(W / k), Math.ceil(H / k));
+        small.getContext('2d').drawImage(sharp, 0, 0, small.width, small.height);
+        o.drawImage(small, 0, 0, W, H);
+      }
+      if (!rings[sound]) { o.globalCompositeOperation = 'destination-out'; o.drawImage(sharp, 0, 0); }
+      o.globalCompositeOperation = 'source-in';
+      o.fillStyle = 'rgb(255, 240, 194)';
+      o.fillRect(0, 0, W, H);
+      out.className = 'halo';
+      this.frame.insertBefore(out, this.frame.querySelector('.spot'));
+      this.glows.push({ el: out, sound });
+    }
+  }
+
   // Step towards a sound's hotspot: amount 0 is the whole painting, 1 is close up.
   focus(sound, amount) { this.zoom.sound = sound ?? this.zoom.sound; this.zoom.want = Math.max(0, Math.min(1, amount)); }
 
@@ -92,6 +137,12 @@ export class FlatStage {
       const dx = (box.width / 2 - ((box.width - w) / 2 + u * w)) * k, dy = (box.height / 2 - ((box.height - h) / 2 + v * h)) * k;
       this.frame.style.transformOrigin = `${at.style.left} ${at.style.top}`;
       this.frame.style.transform = k > 0.002 ? `translate(${dx.toFixed(1)}px, ${dy.toFixed(1)}px) scale(${(1 + 0.45 * k).toFixed(3)})` : '';
+    }
+    // The light behind each thing: faint and breathing, stronger with its sound and under the pointer.
+    for (const h of this.glows ?? []) {
+      const level = Math.min(1, levels[h.sound] ?? 0), lit = this.hovered === h.sound ? 1 : 0;
+      const shown = (awake ? 1 : 0) * (h.sound === z.sound ? 1 : Math.max(0, 1 - z.now * 2.5));
+      h.el.style.opacity = (shown * Math.min(1, 0.4 + 0.07 * Math.sin(t * 1.6) + 0.45 * level + 0.35 * lit)).toFixed(3);
     }
     // The other hotspots fade away while one is being visited.
     for (const s of this.spots) {

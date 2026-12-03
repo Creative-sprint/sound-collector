@@ -254,7 +254,11 @@ async function buildStages() {
   // The painting as it hangs, with the same hotspots.
   const [u0, v0, u1, v1] = ART.flat.crop;
   stages.flat = new FlatStage(box('flat'), opts);
-  await stages.flat.load(ART.flat, HOT.map((e) => ({ ...SOUNDS[id(e)], rare: false, spots: [[u0 + DOTS[e][0] * (u1 - u0), v0 + DOTS[e][1] * (v1 - v0), 0.01]] })));
+  await stages.flat.load(ART.flat, HOT.map((e) => ({ ...SOUNDS[id(e)], rare: false, spots: [[u0 + DOTS[e][0] * (u1 - u0), v0 + DOTS[e][1] * (v1 - v0), e === 'steeple' ? 0.03 : 0.055]] })));
+  // The light behind each thing follows its cut-out shape; the sky has a ring of light round its great swirl.
+  stages.flat.halos(`${BASE}/masks/starry-night`, {
+    [id('cypress')]: ['cypress'], [id('moon')]: ['moon'], [id('steeple')]: ['spire'], [id('stars')]: 'abcdefghijk'.split('').map((k) => `star_${k}`),
+  }, { [id('sky')]: [DOTS.sky[0], DOTS.sky[1], 0.085] });
   showStage();
   // The 3D scene.
   const world = new Stage(box('world'), opts);

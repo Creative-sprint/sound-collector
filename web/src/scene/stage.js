@@ -166,7 +166,7 @@ export class Stage {
     view.position.copy(this.home.position);
     view.quaternion.copy(this.home.quaternion);
     view.updateMatrixWorld();
-    const real = this.camera, tex = dotTexture(), halo = glowTexture();
+    const real = this.camera;
     this.camera = view;
     for (const [sound, [u, v]] of Object.entries(designs)) {
       let hit = null;
@@ -178,13 +178,91 @@ export class Stage {
           if (h?.object.userData.sound === sound) hit = h;
         }
       }
-      if (!hit) continue;
-      const make = (map, blending) => new THREE.Sprite(new THREE.SpriteMaterial({ map, transparent: true, depthTest: false, depthWrite: false, sizeAttenuation: false, blending }));
-      const dot = { sound, point: hit.point.clone(), halo: make(halo, THREE.AdditiveBlending), core: make(tex, THREE.NormalBlending), phase: Math.random() * 6.28 };
-      for (const s of [dot.halo, dot.core]) { s.position.copy(dot.point); s.renderOrder = 100000; this.scene.add(s); }
-      this.dots.push(dot);
+      if (hit) this.dots.push({ sound, point: hit.point.clone(), phase: Math.random() * 6.28 });
     }
     this.camera = real;
+    this.setupGlow(Object.keys(designs));
+  }
+
+  // ---- the glow behind each thing that makes a sound ----
+  //
+  // Each frame the scene is drawn a second time into a small picture where the
+  // glowing things are bright shapes and everything else is black. That picture
+  // is blurred, and the blur is laid over the view only where the shape itself
+  // is not, so the light seems to come from behind the thing and spill round
+  // its outline.
+
+  setupGlow(sounds) {
+    this.glow = { level: new Map(sounds.map((id) => [id, { value: new THREE.Vector3() }])), list: [] };
+    const made = new Map();
+    const mask = (orig, uniform, key) => {
+      if (!made.has(key)) {
+        const cut = orig.alphaTest > 0 || orig.transparent;
+        const m = new THREE.MeshBasicMaterial({ map: cut ? orig.map : null, alphaTest: cut ? Math.max(orig.alphaTest, 0.4) : 0, side: orig.side });
+        m.onBeforeCompile = (shader) => {
+          shader.uniforms.maskColor = uniform;
+          shader.fragmentShader = shader.fragmentShader.replace('void main() {', 'uniform vec3 maskColor;\nvoid main() {')
+            .replace('#include <dithering_fragment>', '#include <dithering_fragment>\n  gl_FragColor = vec4(maskColor, 1.0);');
+        };
+        m.customProgramCacheKey = () => 'glow-mask';
+        made.set(key, m);
+      }
+      return made.get(key);
+    };
+    const dark = { value: new THREE.Vector3(0, 0, 0) };
+    this.scene.traverse((o) => {
+      if (!o.isMesh) return;
+      const sound = o.userData.sound, uniform = this.glow.level.get(sound);
+      // The sky's glow is drawn round its two great swirls; its wind bands lie over everything, so they are left out.
+      const sky = sound?.endsWith('.sky');
+      if (sky && !/swirl/.test(o.name)) return this.glow.list.push({ mesh: o, hide: true });
+      this.glow.list.push({ mesh: o, mask: uniform ? mask(o.material, uniform, `${sound}|${o.material.uuid}`) : mask(o.material, dark, `dark|${o.material.uuid}`) });
+    });
+    const target = () => new THREE.WebGLRenderTarget(4, 4, { depthBuffer: true });
+    this.glow.mask = target(); this.glow.a = target(); this.glow.b = target();
+    const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2));
+    quad.frustumCulled = false;
+    this.glow.quad = quad;
+    this.glow.cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+    const vert = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
+    this.glow.blur = new THREE.ShaderMaterial({
+      uniforms: { src: { value: null }, step: { value: new THREE.Vector2() } }, vertexShader: vert, depthTest: false, depthWrite: false,
+      fragmentShader: 'uniform sampler2D src; uniform vec2 step; varying vec2 vUv; void main() { vec4 c = texture2D(src, vUv) * 0.227; c += (texture2D(src, vUv + step * 1.385) + texture2D(src, vUv - step * 1.385)) * 0.316; c += (texture2D(src, vUv + step * 3.231) + texture2D(src, vUv - step * 3.231)) * 0.0703; gl_FragColor = c; }',
+    });
+    this.glow.lay = new THREE.ShaderMaterial({
+      uniforms: { soft: { value: null }, sharp: { value: null } }, vertexShader: vert, depthTest: false, depthWrite: false, transparent: true, blending: THREE.AdditiveBlending,
+      // Red is how bright each thing glows; green marks where a glowing thing itself is. The light sits in a band
+      // along the outer edge: none on the thing, and none deep inside it or in the gaps between its brushstrokes.
+      fragmentShader: 'uniform sampler2D soft; uniform sampler2D sharp; varying vec2 vUv; void main() { vec4 s = texture2D(soft, vUv); float g = s.r * (1.0 - smoothstep(0.42, 0.8, s.g)) * (1.0 - smoothstep(0.15, 0.85, texture2D(sharp, vUv).g)); gl_FragColor = vec4(vec3(1.0, 0.93, 0.74) * g * 1.5, 1.0); }',
+    });
+    this.resize();
+  }
+
+  drawGlow() {
+    const g = this.glow, r = this.renderer;
+    if (!g) return;
+    // The scene again, as bright shapes on black.
+    for (const it of g.list) { it.was = it.mesh.material; it.seen = it.mesh.visible; if (it.hide) it.mesh.visible = false; else it.mesh.material = it.mask; }
+    r.setRenderTarget(g.mask);
+    r.setClearColor(0x000000, 0);
+    r.clear();
+    r.render(this.scene, this.camera);
+    for (const it of g.list) { it.mesh.material = it.was; it.mesh.visible = it.seen; }
+    // Blur it, across then down, three times over for a wide soft light.
+    const pass = (material, to) => { g.quad.material = material; r.setRenderTarget(to); r.render(g.quad, g.cam); };
+    let from = g.mask;
+    for (let i = 0; i < 3; i++) {
+      const reach = 1 + i * 1.3;
+      g.blur.uniforms.src.value = from.texture; g.blur.uniforms.step.value.set(reach / g.a.width, 0); pass(g.blur, g.a);
+      g.blur.uniforms.src.value = g.a.texture; g.blur.uniforms.step.value.set(0, reach / g.a.height); pass(g.blur, g.b);
+      from = g.b;
+    }
+    // Lay the light over the view, outside the shapes only.
+    g.lay.uniforms.soft.value = g.b.texture; g.lay.uniforms.sharp.value = g.mask.texture;
+    const auto = r.autoClear;
+    r.autoClear = false;
+    pass(g.lay, null);
+    r.autoClear = auto;
   }
 
   // The hotspot within reach of a pointer position (in -1..1 view units), if any.
@@ -257,6 +335,12 @@ export class Stage {
       this.camera.fov = this.baseFov;
     }
     this.camera.updateProjectionMatrix();
+    if (this.glow) {
+      const w = Math.max(2, Math.round(el.clientWidth / 2)), h = Math.max(2, Math.round(el.clientHeight / 2));
+      this.glow.mask.setSize(w, h);
+      this.glow.a.setSize(Math.round(w / 2), Math.round(h / 2));
+      this.glow.b.setSize(Math.round(w / 2), Math.round(h / 2));
+    }
   }
 
   // ---- pointer: click to hear, drag to look around (worlds only) ----
@@ -286,8 +370,7 @@ export class Stage {
       this.renderer.domElement.style.cursor = 'grabbing';
       return;
     }
-    const dot = this.dotNear(this.pointer);
-    this.setHover(dot ? { object: { userData: { sound: dot.sound }, name: 'dot' } } : this.pick());
+    this.setHover(this.pick());
   }
 
   up(e) {
@@ -296,8 +379,6 @@ export class Stage {
     this.press = null;
     if (!press || press.moved) return;
     this.locate(e);
-    const dot = this.dotNear(this.pointer);
-    if (dot) return this.onTap?.(dot.sound, { dot: true });
     const hit = this.pick();
     if (hit) this.onTap?.(hit.object.userData.sound, { object: hit.object, name: hit.object.name });
   }
@@ -493,16 +574,14 @@ export class Stage {
       const k = s.userData.base * (1 + 0.25 * pulse + 0.4 * lit);
       s.scale.set(k, k, 1);
     });
-    // Hotspots: a steady white point with a halo that breathes, and swells with its sound.
+    // How brightly each thing glows: a faint steady light that breathes, swells
+    // with its sound, and brightens under the pointer. While one thing is being
+    // visited the others go dark.
     for (const dot of this.dots) {
       const level = levels[dot.sound] ?? 0, lit = this.hovered === dot.sound ? 1 : 0;
-      const breath = 0.5 + 0.5 * Math.sin(t * 2.2 + dot.phase);
-      const core = 0.022 * (1 + 0.25 * lit), halo = 0.085 * (1 + 0.22 * breath + 1.1 * level + 0.35 * lit);
-      dot.core.scale.set(core, core, 1);
-      dot.halo.scale.set(halo, halo, 1);
+      const breath = 0.5 + 0.5 * Math.sin(t * 1.6 + dot.phase);
       const shown = this.awake * (dot.sound === this.zoom.sound ? 1 : Math.max(0, 1 - this.zoom.now * 2.5));
-      dot.core.material.opacity = shown;
-      dot.halo.material.opacity = shown * (0.75 + 0.15 * breath + 0.1 * Math.min(1, level * 2 + lit));
+      this.glow?.level.get(dot.sound).value.set(shown * Math.min(1, 0.4 + 0.1 * breath + 0.6 * level + 0.4 * lit), shown > 0.02 ? 1 : 0, 0);
     }
     this.bySound.forEach((materials, sound) => {
       const f = (this.flash.get(sound) ?? 0) * Math.exp(-dt * 6);
@@ -537,23 +616,10 @@ export class Stage {
       this.camera.position.set(this.home.position.x + this.drift.x * 0.045, this.home.position.y + this.drift.y * 0.03, this.home.position.z);
       this.camera.lookAt(0, 0, -0.2);
     }
+    this.renderer.setRenderTarget(null);
     this.renderer.render(this.scene, this.camera);
+    this.drawGlow();
   }
-}
-
-// A crisp white point for the middle of a hotspot.
-function dotTexture() {
-  const c = document.createElement('canvas');
-  c.width = c.height = 64;
-  const g = c.getContext('2d');
-  const grad = g.createRadialGradient(32, 32, 0, 32, 32, 32);
-  grad.addColorStop(0, 'rgba(255,255,255,1)');
-  grad.addColorStop(0.55, 'rgba(255,255,255,1)');
-  grad.addColorStop(0.75, 'rgba(255,255,255,0.35)');
-  grad.addColorStop(1, 'rgba(255,255,255,0)');
-  g.fillStyle = grad;
-  g.fillRect(0, 0, 64, 64);
-  return new THREE.CanvasTexture(c);
 }
 
 function glowTexture() {
