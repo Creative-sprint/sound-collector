@@ -7,6 +7,8 @@
 // together and run at the same speed, so they stay locked; the crank sets that
 // speed (1 normal, 0 stopped, negative backwards).
 
+import { BASE } from '../data/catalog.js';
+
 const STOPPED = 0.04;
 
 // How an element's loudness moves across the piece, as a fraction 0 to 1 of the way through.
@@ -36,13 +38,13 @@ export class Player {
   }
 
   async list() {
-    this.manifest ??= await (await fetch('/tracks/index.json')).json();
+    this.manifest ??= await (await fetch(`${BASE}/tracks/index.json`)).json();
     return this.manifest;
   }
 
   // Fetch and decode one stem, with a coarse outline of it for drawing.
   async stem(s) {
-    const data = await (await fetch(s.file)).arrayBuffer();
+    const data = await (await fetch(BASE + s.file)).arrayBuffer();
     const buffer = await this.engine.ctx.decodeAudioData(data);
     const d = buffer.getChannelData(0), bins = 600, peaks = new Float32Array(bins), per = Math.floor(d.length / bins);
     for (let b = 0; b < bins; b++) {

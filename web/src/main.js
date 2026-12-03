@@ -1,4 +1,4 @@
-import { ARTWORKS, SOUNDS, SCALE } from './data/catalog.js';
+import { ARTWORKS, SOUNDS, SCALE, BASE } from './data/catalog.js';
 import { fromScan } from './data/library.js';
 import { Engine } from './audio/engine.js';
 import { Player, SHAPES } from './audio/player.js';
@@ -692,7 +692,7 @@ async function scanImage(image, { flat = false } = {}) {
   $('#scanner').classList.add('shot');
   scanSays('Looking at it…');
   try {
-    const res = await fetch('/api/scan', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ image }) });
+    const res = await fetch(`${BASE}/api/scan`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ image }) });
     const result = await res.json();
     if (!res.ok) throw new Error(result.error ?? 'The scan did not work.');
     const known = PREPARED[result.moma?.objectID];
@@ -723,6 +723,8 @@ async function scanImage(image, { flat = false } = {}) {
 }
 
 $('#scan').addEventListener('click', openScanner);
+// The scanner needs the local server, which holds the keys. A hosted copy has none, so it goes without.
+fetch(`${BASE}/api/scan`).then((r) => r.json()).then((j) => { if (!j.error) throw 0; }).catch(() => { $('#scan').hidden = true; });
 $('#scanclose').addEventListener('click', closeScanner);
 $('#snap').addEventListener('click', () => {
   const v = $('#cam');

@@ -189,6 +189,13 @@ export const ARTWORKS = {
   },
 };
 
+// When the site is hosted in a folder, file addresses start with that folder.
+export const BASE = import.meta.env.BASE_URL.replace(/\/$/, '');
+for (const art of Object.values(ARTWORKS)) {
+  art.scene = art.scene.map((u) => BASE + u);
+  art.flat = { ...art.flat, src: BASE + art.flat.src };
+}
+
 export const SOUNDS = Object.fromEntries(
   Object.values(ARTWORKS).flatMap((a) => a.sounds.map((s) => [s.id, { ...s, artwork: a.id }])),
 );

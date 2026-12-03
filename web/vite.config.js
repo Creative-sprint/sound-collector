@@ -36,10 +36,27 @@ function serveVisuals() {
     name: 'serve-visuals',
     configureServer(server) { server.middlewares.use(handler); },
     configurePreviewServer(server) { server.middlewares.use(handler); },
+    // For a hosted copy: put the scene and image files the app can ask for into the build.
+    closeBundle() {
+      const out = path.resolve(path.dirname(fileURLToPath(import.meta.url)), 'dist/visuals');
+      const copy = (rel) => {
+        const from = path.join(visualsRoot, rel);
+        if (!fs.existsSync(from)) return;
+        fs.mkdirSync(path.dirname(path.join(out, rel)), { recursive: true });
+        fs.copyFileSync(from, path.join(out, rel));
+      };
+      for (const dir of ['exports', 'build/starry-night-world', 'build/the-dream', 'source']) {
+        const full = path.join(visualsRoot, dir);
+        if (!fs.existsSync(full)) continue;
+        for (const name of fs.readdirSync(full)) if (['.glb', '.jpg'].includes(path.extname(name))) copy(path.join(dir, name));
+      }
+    },
   };
 }
 
 export default defineConfig(({ mode }) => ({
+  // A hosted copy may live in a folder of a site, e.g. /sound-collector/.
+  base: process.env.SITE_BASE ?? '/',
   // Keys in .env are read here, on the server side only; nothing is exposed to the page.
   plugins: [serveVisuals(), scanApi(loadEnv(mode, process.cwd(), ''))],
   server: { port: 5173 },

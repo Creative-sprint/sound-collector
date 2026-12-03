@@ -250,6 +250,7 @@ footer .quiet.small { font-size: 0.75rem; }
 /* ---------- the scanner ---------- */
 #scan { margin-left: auto; font-size: 0.85rem; border-color: rgba(255, 255, 255, 0.3); }
 #restart { margin-left: 0; }
+#scan[hidden] + #restart { margin-left: auto; }
 .view-album #scan { display: none; }
 #scanner { position: fixed; inset: 0; z-index: 15; display: none; place-items: center; background: rgba(8, 7, 5, 0.8); backdrop-filter: blur(6px); }
 #scanner.on { display: grid; }
@@ -266,3 +267,4 @@ footer .quiet.small { font-size: 0.75rem; }
 #scanner .row { display: flex; gap: 0.6rem; align-items: center; }
 .filebtn { border: 1px solid var(--line); border-radius: 999px; padding: 0.4em 1.1em; cursor: pointer; }
 .filebtn:hover { border-color: var(--brass); }
+#scan[hidden] { display: none; }
