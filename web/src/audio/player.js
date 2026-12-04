@@ -172,6 +172,18 @@ export class Player {
     this.sources = this.fades = null;
   }
 
+  // Let go of what is playing, each stem through its own fade, so that what starts next is not turned down with it.
+  handOver() {
+    const now = this.engine.ctx.currentTime;
+    this.sources.forEach((src, i) => {
+      const fade = this.fades[i];
+      fade.gain.setTargetAtTime(0, now, 0.02);
+      try { src.stop(now + 0.15); } catch { /* already stopped */ }
+      src.onended = () => fade.disconnect();
+    });
+    this.sources = this.fades = null;
+  }
+
   begin(speed) {
     const when = this.engine.ctx.currentTime + 0.03;
     const made = this.track.stems.map((s, i) => this.source(i, when, speed, 1));
@@ -192,7 +204,13 @@ export class Player {
     if (this.quick) {
       // Played by the Crank Box: the speed never slides, because sliding the speed slides the pitch.
       // It starts at its speed, stops by fading, and changes speed with a short dip in loudness.
-      if (this.target !== this.rate) { if (this.sources) this.halt(this.target ? 0.04 : 0.08); this.rate = this.target; }
+      // A change of speed carries on from the same moment of the piece (`this.time`): the old sound is
+      // faded out on its own in a few hundredths of a second while the new one starts at that moment.
+      if (this.target !== this.rate) {
+        if (this.sources && this.target && this.rate) this.handOver();
+        else if (this.sources) this.halt(0.08);
+        this.rate = this.target;
+      }
     } else this.rate += (this.target - this.rate) * Math.min(1, dt * ease);
     if (this.target === 0 && Math.abs(this.rate) < 0.01) this.rate = 0;
     const speed = Math.abs(this.rate), dir = this.rate < 0 ? -1 : 1, moving = speed >= STOPPED;
