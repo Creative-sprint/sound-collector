@@ -1590,7 +1590,7 @@ function showBox(box) {
   $('#box').hidden = !mood;
   $('#box').className = mood ?? '';
   $('#crank').classList.toggle('cranking', mood === 'cranking');
-  $('#box span').textContent = { cranking: `Crank Box · speed ${crankBox.gear} of 5`, handled: 'Crank Box · in hand', resting: 'Crank Box · still', unheard: 'Crank Box · not heard yet' }[mood] ?? '';
+  $('#box span').textContent = { cranking: `Crank Box · soundtrack ${crankBox.gear} of 5`, handled: 'Crank Box · in hand', resting: 'Crank Box · still', unheard: 'Crank Box · not heard yet' }[mood] ?? '';
 }
 
 // The first painting is made ready while the visitor is still at the scanner.

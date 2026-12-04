@@ -189,7 +189,11 @@ export class Player {
 
     // A music box has weight: it picks up quickly and winds down slowly. Turned by hand (`quick`), it stops with the hand.
     const ease = Math.abs(this.target) > Math.abs(this.rate) ? 6 : this.quick ? 12 : 1.6;
-    this.rate += (this.target - this.rate) * Math.min(1, dt * ease);
+    if (this.quick) {
+      // Played by the Crank Box: the speed never slides, because sliding the speed slides the pitch.
+      // It starts at its speed, stops by fading, and changes speed with a short dip in loudness.
+      if (this.target !== this.rate) { if (this.sources) this.halt(this.target ? 0.04 : 0.08); this.rate = this.target; }
+    } else this.rate += (this.target - this.rate) * Math.min(1, dt * ease);
     if (this.target === 0 && Math.abs(this.rate) < 0.01) this.rate = 0;
     const speed = Math.abs(this.rate), dir = this.rate < 0 ? -1 : 1, moving = speed >= STOPPED;
 

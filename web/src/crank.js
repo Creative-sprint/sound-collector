@@ -43,7 +43,7 @@ export function createCrank(options = {}) {
     minRate: 0.6,       // slowest and fastest rate() will return while moving
     maxRate: 2.2,
     steady: 0,          // 0 = follow the hand exactly, 1 = always normal speed while moving (only without gears)
-    gears: [0.75, 0.87, 1, 1.15, 1.3],     // the five playback rates; null = follow the hand exactly, as before
+    gears: [0.7937, 0.8909, 1, 1.1225, 1.2599],   // the five soundtracks: the piece 4 and 2 semitones lower and slower, as written, 2 and 4 higher and faster; null = follow the hand exactly
     gearSpeeds: [0.3, 0.5, 0.8, 1.2],      // turns a second where one gear gives way to the next
     gearDwell: 800,     // the hand must ask for another gear for this long, in milliseconds, before it changes
     hold: 450,          // keep playing through pauses shorter than this, in milliseconds
