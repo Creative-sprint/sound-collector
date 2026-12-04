@@ -82,6 +82,10 @@ const WORKS = {
     views: [{ kind: 'world', label: 'Gamescape' }, { kind: 'moma', label: 'MoMA 3D model' }],
     // MoMA's own model: The Starry Night, by The Museum of Modern Art, on Sketchfab, and where the canvas lies in it (metres).
     sketchfab: { uid: '756b03a918544497b7a4ba644e37550b', canvas: { x0: -0.4605, x1: 0.4605, top: 0.3426, bottom: -0.3944, y: 0.012 } },
+    // "See original": the canvas in its frame, a model that is part of this site (made in Blender from the photograph),
+    // so it is there the moment it is asked for. (MoMA's own scan can only be streamed from Sketchfab, which takes seconds.)
+    original: 'canvas',
+    canvas: ['/visuals/build/starry-night-canvas/starry-night.glb'],
     motion: 'Sky movement',   // the world's own movement can be switched off
     voices: {
       sky: [
@@ -1104,6 +1108,11 @@ async function buildStages(s) {
       s.stages.canvas = canvas;
     } else canvas.dispose();
   }
+  // The original, where it is a model of this site's own, is made ready with the rest.
+  if (w.original === 'canvas' && first !== 'canvas') {
+    const canvas = new CanvasStage(box(w.key, 'canvas'), stageOpts(w));
+    if (await canvas.load(w.canvas.map((u) => BASE + u))) { canvas.placeDots(spotsOf(w)); s.stages.canvas = canvas; } else canvas.dispose();
+  }
   if (!s.stages[first]) await flatFor(s);
 }
 // The painting as it hangs, with the same hotspots: what is shown when a 3D picture cannot be had.
@@ -1144,13 +1153,13 @@ async function setView(view) {
 }
 // "See original" names the other view. A painting with no model of MoMA's has only the one.
 function renderViews() {
-  const moma = state.view === 'moma';
-  $('#original').hidden = !work.sketchfab;
+  const moma = state.view !== work.views[0].kind;
+  $('#original').hidden = !work.original;
   $('#original span').textContent = moma ? 'See walkthrough' : 'See original';
   $('#original .to-walk').toggleAttribute('hidden', !moma);
   $('#original .to-original').toggleAttribute('hidden', moma);
 }
-$('#original').addEventListener('click', () => setView(state.view === 'moma' ? work.views[0].kind : 'moma'));
+$('#original').addEventListener('click', () => setView(state.view === work.views[0].kind ? work.original : work.views[0].kind));
 $('#rescan').addEventListener('click', () => toScan('item'));
 // Which picture is on screen: the one wanted; while MoMA's model is on its way, the first one; failing those, the flat painting.
 function kindShown() {
@@ -1283,7 +1292,7 @@ async function openWork(key, { alone = null } = {}) {
   } else stages.world?.arrive(); // drift slowly into the landscape
   await playSong('mine');
   // MoMA's model, if it is not already on its way (a laptop asks for The Starry Night's as the page opens; a phone waits until now).
-  if (work.sketchfab) setTimeout(() => fetchMoma(next), small() ? 2500 : 300);
+  if (work.original === 'moma') setTimeout(() => fetchMoma(next), small() ? 2500 : 300);
   setTimeout(() => { if (state.phase === 'in' && work.key === key && state.focus.amount < 0.05 && state.tab === 'soundscape') coach(boxed() ? 'Turn the crank to play · tap a dot to hear it alone' : `${'ontouchstart' in window ? 'Tap' : 'Click'} a dot to hear it alone`); }, 5000);
   entering = false;
 }
@@ -1598,7 +1607,7 @@ prepare('starry-night').ready.then(() => {
   if (work.key === 'starry-night') use('starry-night');
   // MoMA's own 3D model streams from Sketchfab and takes a few seconds: on a laptop, start now, while the visitor
   // is still at the scanner or the gallery, so "See original" is there the moment it is pressed.
-  if (!small()) fetchMoma(sets['starry-night']);
+  if (!small() && WORKS['starry-night'].original === 'moma') fetchMoma(sets['starry-night']);
 });
 requestAnimationFrame(frame);
 says('');
