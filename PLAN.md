@@ -155,3 +155,7 @@ Decisions Nicole made (asked directly): the Crank Box plays the music; new paint
 - **Pictures**: MoMA's open collection data (github.com/MuseumofModernArt/collection) lists a 1024-pixel image address for every work, which answers ordinary requests; MoMA's collection pages answer scripts with a bot check, which was not worked around. A fuller picture saved by hand rebuilds a sharper model.
 - **Not lit, waiting on Nicole**: Kandinsky's four Campbell panels and Hartley's Evening Storm have models, but her own list says they are still in copyright. Hosted builds now copy only the scene files and pictures that `web/src` refers to, so unlit models are not published.
 - Fixed on the way: a visited struck sound could wait out a long gap before first sounding; the gallery list script reshuffled the wall when re-run.
+
+## Update, 2026-12-03: the gallery gathers the lit paintings in the middle
+
+At Nicole's request the wall is no longer an even scatter. The paintings that can be stepped into form one block in the middle (as many columns as fit the screen, in `WORKS` order, a very long one beneath across two columns; a short column is centred; nothing still to come hangs inside the block). The "Coming soon" ones fill the columns round it and are met by dragging outward. On a 1440 x 900 screen all ten lit paintings fit on the first view.

@@ -58,40 +58,32 @@ export class Gallery {
   // Lay the wall out for the present window: columns of pictures of different
   // sizes, each column starting at a different height, enough of them to go
   // right round.
+  // Lay the wall out for the present window. The paintings that can be stepped
+  // into are gathered in one block in the middle: the main attraction. The ones
+  // still to come fill the columns round it, above, below and to either side,
+  // so they are met only on the way out from the middle.
   build() {
     const vw = this.root.clientWidth, vh = this.root.clientHeight, r = rand(7);
     const small = Math.min(vw, vh) < 560, k = small ? 0.62 : 1;
-    const pitch = Math.round(310 * k), cols = Math.max(7, Math.ceil(vw / pitch) + 3);
+    const pitch = Math.round(268 * k), cols = Math.max(8, Math.ceil(vw / pitch) + 3);
     const ready = this.tiles.map((t, i) => (t.ready ? i : -1)).filter((i) => i >= 0).sort((a, b) => (this.tiles[a].order ?? 0) - (this.tiles[b].order ?? 0));
     const rest = this.tiles.map((t, i) => (t.ready ? -1 : i)).filter((i) => i >= 0);
     // A very long, low picture (a painting in three panels, say) lies across two columns.
     const spans = (i) => this.tiles[i].aspect > 4;
-    // The prepared paintings each have a place: one to a column in the second row, the first nearest the
-    // middle of the first screen and the rest fanning out to either side (then the fourth row, if there are
-    // more than there are columns). The very long ones lie beneath the first of them.
-    const mid = Math.floor(vw / pitch / 2);
-    const fixed = new Map();
-    const fan = (n) => wrap(mid - 1 + (n % 2 ? (n + 1) / 2 : -n / 2), cols);   // mid-1, mid, mid-2, mid+1, mid-3, ...
-    ready.filter((i) => !spans(i)).forEach((i, n) => fixed.set(`${fan(n % cols)}:${1 + 2 * Math.floor(n / cols)}`, i));
-    ready.filter(spans).forEach((i, n) => fixed.set(`${wrap(mid - 1 + 2 * n, cols)}:2`, i));
-    const used = new Set(fixed.values());
-    const queue = rest.filter((i) => !used.has(i));
-    let next = 0, first = null;
-    // Every column is filled from the top; `foot` is how far down each has got. The columns start at
-    // different heights, and all are made to come round after the same distance.
-    const foot = Array.from({ length: cols }, () => Math.round(r() * 260 * k)), rows = Array(cols).fill(0);
+    const singles = ready.filter((i) => !spans(i)), longs = ready.filter(spans);
+    // The block: as many neighbouring columns as fit on the screen (screens are wider than they are tall), up to one for each painting.
+    const wide = Math.max(2, Math.min(cols - 3, Math.floor((vw - 80 * k) / pitch), Math.max(2, singles.length)));
+    const c0 = Math.floor(cols / 2) - Math.floor(wide / 2), inBlock = (c) => c >= c0 && c < c0 + wide;
+    // Every column is filled from the top; `foot` is how far down each has got. The block's columns
+    // start almost level; the others start at different heights.
+    const foot = Array.from({ length: cols }, (_, c) => Math.round(r() * (inBlock(c) ? 46 : 260) * k));
+    const top = Math.min(...foot.slice(c0, c0 + wide));
     this.items = [];
     this.wall.innerHTML = '';
-    const tall = vh + 560 * k;
-    for (;;) {
-      // Add to whichever column has got least far.
-      let c = 0;
-      for (let j = 1; j < cols; j++) if (foot[j] < foot[c]) c = j;
-      if (foot[c] >= tall && rows[c] >= 4) break;
-      const i = fixed.get(`${c}:${rows[c]}`) ?? queue[next++ % queue.length];
-      const t = this.tiles[i], c2 = wrap(c + 1, cols), across = spans(i);
+    const put = (i, c) => {
+      const t = this.tiles[i], across = spans(i), c2 = wrap(c + 1, cols);
       // Prepared paintings are shown large and sharp; the others smaller (MoMA's thumbnails are small).
-      const base = (t.ready ? 250 : 150 + r() * 45) * k;
+      const base = (t.ready ? 226 : 135 + r() * 40) * k;
       // Upright pictures are narrower; a long, low one may be nearly as wide as its column, or two columns if it lies across them.
       const room = (across ? 2 * pitch : pitch) - 16 * k;
       const w = Math.round(t.aspect >= 1 ? Math.min(room, base * Math.sqrt(Math.max(1, t.aspect / 1.35))) : base * Math.max(0.62, t.aspect) * 1.1), h = Math.round(w / t.aspect);
@@ -103,20 +95,43 @@ export class Gallery {
       el.innerHTML = `<div class="pic" style="height:${h}px"><img src="${esc(t.src)}" alt="${esc(t.title)}" draggable="false" loading="lazy" /></div>
         <figcaption><b>${esc(t.title)}</b><span>${esc(t.artist)}${t.year ? `, ${esc(t.year)}` : ''}</span><em>${t.ready ? 'Step inside' : 'Coming soon'}</em></figcaption>`;
       this.wall.appendChild(el);
-      this.items.push({ el, col: c, x: Math.round(((across ? 2 * pitch : pitch) - w) / 2), y, h });
-      if (t.ready && !across && c === wrap(mid - 1, cols) && rows[c] === 1) first = { y, h };
-      const after = y + h + Math.round((92 + r() * 40) * k);
-      foot[c] = after;
-      rows[c]++;
-      if (across) { foot[c2] = after; rows[c2]++; }
+      this.items.push({ el, col: c, x: Math.round(((across ? 2 * pitch : pitch) - w) / 2), y, h, across, ready: t.ready });
+      // Room beneath for the caption; the block is packed a little closer than the rest of the wall.
+      foot[c] = y + h + Math.round((t.ready ? 84 + r() * 14 : 92 + r() * 40) * k);
+      if (across) foot[c2] = foot[c];
+      return y + h;
+    };
+    // The block: the prepared paintings in order, left to right and then down; the very long ones beneath, across two of its columns.
+    let bottom = top;
+    // After the first row each goes under the shortest column, so the block's lower edge stays even.
+    const shortest = (from, to, pair = false) => { let best = from; for (let c = from; c < to; c++) if ((pair ? Math.max(foot[c], foot[c + 1]) : foot[c]) < (pair ? Math.max(foot[best], foot[best + 1]) : foot[best])) best = c; return best; };
+    singles.forEach((i, n) => { bottom = Math.max(bottom, put(i, n < wide ? c0 + n : shortest(c0, c0 + wide))); });
+    longs.forEach((i) => { bottom = Math.max(bottom, put(i, shortest(c0, c0 + wide - 1, true))); });
+    // Keep the block whole: a column of it that ends short has its paintings set in the middle of the block's
+    // height, and nothing that is still to come is hung inside the block, only beneath it.
+    for (let c = c0; c < c0 + wide; c++) {
+      const mine = this.items.filter((it) => it.ready && (it.col === c || (it.across && it.col === c - 1)));
+      const ends = Math.max(top, ...mine.map((it) => it.y + it.h));
+      if (bottom - ends > 120 * k && !mine.some((it) => it.across)) for (const it of mine) it.y += Math.round((bottom - ends) / 2);
+      foot[c] = Math.max(foot[c], bottom + Math.round(130 * k));
+    }
+    // Everything else: the ones still to come, added to whichever column has got least far, until the wall is tall enough to go round.
+    const tall = Math.max(vh + 560 * k, bottom + 420 * k);
+    for (let next = 0; rest.length; next++) {
+      let c = 0;
+      for (let j = 1; j < cols; j++) if (foot[j] < foot[c]) c = j;
+      if (foot[c] >= tall) break;
+      put(rest[next % rest.length], c);
     }
     this.pitch = pitch;
     this.width = cols * pitch;
     this.height = Math.max(...foot);
     this.pad = Math.round(460 * k);   // room for the tallest picture to slide fully off before it comes round
     this.cols = cols;
-    // Start with the prepared paintings either side of the middle of the screen, a little above centre.
-    this.at = { x: Math.round(vw / 2 - mid * pitch), y: Math.round(first ? vh * 0.37 - first.h / 2 - first.y : 0) };
+    // Start with the block in the middle of the screen: centred if it fits under the bar, otherwise from its top.
+    const room = vh - 150 * k, deep = bottom - top;
+    this.at = { x: Math.round(vw / 2 - (c0 + wide / 2) * pitch), y: Math.round((deep <= room ? 96 * k + (room - deep) / 2 : 100 * k) - top) };
+    this.block = { top, bottom, c0, wide };
     this.place();
   }
 
