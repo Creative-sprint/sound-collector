@@ -238,41 +238,42 @@ export const MORE = {
     model: '/visuals/build/agapanthus-canvas/agapanthus.glb',
     flat: { src: '/visuals/source/agapanthus/agapanthus_moma_1024.jpg', crop: [0, 0, 1, 1] },
     intro: 'Monet grew these agapanthus beside his water-lily pond at Giverny, and painted them on the same great scale as the pond itself.',
+    // Nicole asked for this one to be calm and peaceful, like water in a lake, with no insects in it.
     things: {
       blooms: {
-        label: 'The flower heads', at: [0.27, 0.25], reach: 0.09, role: 'bed', kind: 'loop', trim: 1.6,
+        label: 'The flower heads', at: [0.27, 0.25], reach: 0.09, role: 'bed', kind: 'loop',
         note: 'Violet flower heads, each a burst of small strokes.',
         sounds: [
-          ['Bees in the blooms', 'line', 'bees working in the flower heads', ['buzz', { f: 220, flutter: 23, seed: 19 }]],
-          ['One bee', 'wave', 'one bee, coming and going', ['buzz', { f: 250, flutter: 41, dart: 1, seed: 20 }]],
-          ['Small wings', 'wave', 'a shimmer of small wings', ['cicada', { f: 6200, am: 62, seed: 81 }]],
+          ['Still air', 'wave', 'still, warm air round the flower heads', AIR.soft, 0.6],
+          ['Petals stirring', 'wave', 'petals stirring, barely', LEAF.tops, 0.45],
+          ['Soft glow', 'line', 'a soft, held note, like light on water', HUM.choir, 0.5],
         ],
       },
       stems: {
         label: 'The long stems', at: [0.71, 0.37], reach: 0.08, role: 'bed', kind: 'loop',
         note: 'Two flower heads sway out on long stems.',
         sounds: [
-          ['Swishing stems', 'wave', 'long stems swishing in a breeze', ['rustle', { f: 3200, q: 0.6, gusts: 2, flutter: 4, floor: 0.06, seed: 72 }]],
-          ['Soft breeze', 'wave', 'a soft breeze through the garden', AIR.soft],
-          ['Reed whisper', 'wave', 'reeds whispering by the pond', LEAF.reeds],
+          ['Swaying stems', 'wave', 'long stems swaying slowly', LEAF.slow, 0.7],
+          ['Soft breeze', 'wave', 'a soft breeze off the water', ['wind', { bands: [[420, 120, 1, 0, 0.7, 0.9]], seed: 64 }], 0.7],
+          ['Reed whisper', 'wave', 'reeds whispering by the pond', LEAF.reeds, 0.6],
         ],
       },
       pond: {
-        label: 'The pond behind', at: [0.19, 0.6], reach: 0.08, role: 'texture', kind: 'shot', trim: 1.3, base: D * 2,
+        label: 'The pond behind', at: [0.19, 0.6], reach: 0.08, role: 'bed', kind: 'loop',
         note: 'The loose blue-green behind the plants is the water-lily pond.',
         sounds: [
-          ['Ripples', 'rings', 'small ripples on the pond behind', ['drip', { base: D * 2 }]],
-          ['Bell drops', 'dots', 'drops that ring like tiny bells', ['chime', { base: D * 2, parts: [[1, 0.5, 0.9], [3.2, 0.15, 0.3]] }]],
-          ['Slow lapping', 'wave', 'water lapping at the bank', ['lap', {}]],
+          ['Calm lake', 'wave', 'calm water, breathing in and out', AIR.sea],
+          ['Far shore', 'line', 'water lapping on a far shore', AIR.surf],
+          ['Still water', 'wave', 'still water under a light breeze', ['wind', { bands: [[260, 100, 1, 0, 0.8, 0.9], [640, 180, 1, 1.4, 0.25, 1.1]], seed: 63 }]],
         ],
       },
       leaves: {
-        label: 'The strap leaves', at: [0.5, 0.82], reach: 0.09, role: 'bed', kind: 'loop',
-        note: 'A fan of long leaves at the foot of the plant.',
+        label: 'Leaves at the water’s edge', at: [0.5, 0.82], reach: 0.09, role: 'texture', kind: 'shot', trim: 1.2, base: D * 2,
+        note: 'A fan of long leaves at the foot of the plant, where the pond begins.',
         sounds: [
-          ['Strap leaves', 'wave', 'long leaves brushing together', ['rustle', { f: 2200, q: 0.5, gusts: 2, flutter: 3, floor: 0.1, seed: 73 }]],
-          ['Slow breeze', 'wave', 'a slow breeze low in the leaves', LEAF.slow],
-          ['Leaves knocking', 'dots', 'leaves knocking lightly together', LEAF.knock],
+          ['Lapping water', 'wave', 'water lapping gently among the leaves', ['lap', { f: 520, len: 2.2, seed: 18 }]],
+          ['Slow ripples', 'rings', 'slow ripples spreading from the bank', ['drip', { base: D * 2, decay: 0.42, tick: 0.06 }]],
+          ['Soft drops', 'dots', 'soft drops falling from the leaves', ['chime', { base: D * 2, parts: [[1, 0.5, 1.1], [2, 0.18, 0.6], [3.2, 0.08, 0.3]] }], 0.8],
         ],
       },
     },
