@@ -330,10 +330,15 @@ for (const type of ['pointerup', 'touchend', 'keydown']) window.addEventListener
 async function warm() {
   const w = WORKS['starry-night'];
   for (const e of [w.crank, ...w.hot.filter((h) => h !== w.crank)]) { engine.ensure(`${w.ns}.${e}`, voiceOf(e, w).v); await wait(40); }
-  const s = prepare(w.key);
-  await s.ready;
-  if (s.home) player.load(s.home.id).catch(() => {});
+  for (const key of PRIORITY) {
+    const s = prepare(key);
+    await s.ready;
+    if (s.home) await player.load(s.home.id).catch(() => {});
+  }
 }
+// The paintings that must open at once: their pictures, models and music are fetched as the page opens,
+// before anyone asks for them.
+const PRIORITY = ['starry-night', 'the-dream'];
 
 const GAP = 400; // milliseconds for one soundscape to fade away before the next is heard
 let quiet = 0; // until when nothing plays, after a change of soundscape
@@ -1109,9 +1114,15 @@ async function buildStages(s) {
     } else canvas.dispose();
   }
   // The original, where it is a model of this site's own, is made ready with the rest.
+  // It does not hold up stepping in: it loads behind the first picture, and is there well before it is asked for.
   if (w.original === 'canvas' && first !== 'canvas') {
     const canvas = new CanvasStage(box(w.key, 'canvas'), stageOpts(w));
-    if (await canvas.load(w.canvas.map((u) => BASE + u))) { canvas.placeDots(spotsOf(w)); s.stages.canvas = canvas; } else canvas.dispose();
+    s.original = canvas.load(w.canvas.map((u) => BASE + u)).then((ok) => {
+      if (!ok) return canvas.dispose();
+      canvas.placeDots(spotsOf(w));
+      s.stages.canvas = canvas;
+      if (s === set) { if (state.focus.element) canvas.focus(id(state.focus.element), state.focus.amount); showStage(); }
+    });
   }
   if (!s.stages[first]) await flatFor(s);
 }
@@ -1268,7 +1279,7 @@ async function openWork(key, { alone = null } = {}) {
   await Promise.all([Promise.race([wake(), wait(1500)]), next.ready]);
   if (!next.home) for (const sound of WORKS[key].art.sounds) { engine.ensure(sound.id, voiceOf(sound.id.split('.')[1], WORKS[key]).v); await wait(0); }
   // On a phone, let go of the other paintings' 3D pictures.
-  if (small()) for (const other of Object.keys(sets)) if (other !== key) { Object.values(sets[other].stages).forEach((s) => s?.dispose()); delete sets[other]; }
+  if (small()) for (const other of Object.keys(sets)) if (other !== key && !PRIORITY.includes(other)) { Object.values(sets[other].stages).forEach((s) => s?.dispose()); delete sets[other]; }
   use(key);
   state.view = work.views[0].kind;
   state.tab = 'soundscape';
@@ -1622,6 +1633,9 @@ function showBox(box) {
 // The first painting is made ready while the visitor is still at the scanner.
 prepare('starry-night').ready.then(() => {
   if (work.key === 'starry-night') use('starry-night');
+  for (const key of PRIORITY) prepare(key);
+  // Their music files too, so the browser already holds them when the sound is turned on.
+  player.list().then((tracks) => { for (const key of PRIORITY) { const t = tracks.find((x) => x.artwork === WORKS[key].ns && x.default); if (t) player.prefetch?.(t.id); } });
   // MoMA's own 3D model streams from Sketchfab and takes a few seconds: on a laptop, start now, while the visitor
   // is still at the scanner or the gallery, so "See original" is there the moment it is pressed.
   if (!small() && WORKS['starry-night'].original === 'moma') fetchMoma(sets['starry-night']);

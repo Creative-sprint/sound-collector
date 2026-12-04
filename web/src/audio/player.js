@@ -47,7 +47,8 @@ export class Player {
 
   // Fetch and decode one stem, with a coarse outline of it for drawing.
   async stem(s) {
-    const data = await (await fetch(BASE + s.file)).arrayBuffer();
+    const kept = this.raw?.get(s.file);
+    const data = kept ? (await kept).slice(0) : await (await fetch(BASE + s.file)).arrayBuffer();
     const buffer = await this.engine.ctx.decodeAudioData(data);
     const d = buffer.getChannelData(0), bins = 600, peaks = new Float32Array(bins), per = Math.floor(d.length / bins);
     for (let b = 0; b < bins; b++) {
@@ -56,6 +57,17 @@ export class Player {
       peaks[b] = max;
     }
     return { ...s, buffer, peaks };
+  }
+
+  // Fetch a track's files ahead of time and keep them, so that loading it later needs nothing from the network.
+  // (This needs no sound to be on yet, so it can be done as the page opens.)
+  async prefetch(id) {
+    const info = (await this.list()).find((t) => t.id === id);
+    if (!info) return;
+    this.raw ??= new Map();
+    const usual = (s) => s.variant === undefined || s.variant === info.voices?.[s.element]?.usual;
+    for (const s of info.stems.filter(usual)) if (!this.raw.has(s.file)) this.raw.set(s.file, fetch(BASE + s.file).then((r) => r.arrayBuffer()));
+    await Promise.all(this.raw.values()).catch(() => {});
   }
 
   // Load a track: every stem that has one voice, and the usual voice of those that have several.
