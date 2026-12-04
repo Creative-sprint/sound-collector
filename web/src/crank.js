@@ -1,13 +1,15 @@
-// crank.js: hears the Crank Box and reports how fast it is turning.
+// crank.js: hears the Crank Box and reports how much it is moving.
 //
 // The Crank Box is a keyboard (USB cable or Bluetooth). Its firmware
 // (../firmware/CrankBox/CrankBox.ino) types:
 //
-//     ]   for every 15 degrees turned forwards (24 a turn)
-//     [   for every 15 degrees turned backwards
-//     \   once, the moment the crank stops
+//     ]   for every 10 degrees of movement (36 per full turn)
+//     \   once, when the movement stops
+//     '   about twice a second while the box is only being nudged
+//     ;   once, when the box comes to rest
+//     [   only if the firmware is built as a one-axis crank: 10 degrees backwards
 //
-// The time between keys gives the speed. Use:
+// The time between ] keys gives the speed. Use:
 //
 //     import { createCrank } from './crank.js';
 //     const crank = createCrank();
@@ -15,22 +17,25 @@
 //     // every animation frame
 //     player.target = playing ? crank.rate() : 0;
 //
-// crank.rate()    playback rate: 1 at one turn a second, 0 when stopped, negative backwards
-// crank.speed()   turns a second, signed
-// crank.turns     total turns since the page loaded, signed (a position, for step sequencers)
-// crank.moving    true while it is being turned
-// crank.present   true once any crank key has been heard (lets an app play by itself without a box)
-// crank.feed(key) pretend the box typed "]", "[" or "\" (for on-screen cranks and tests)
+// crank.rate()    playback rate: 1 at normalSpeed, 0 when stopped
+// crank.speed()   turns a second (360 degrees of movement a second = 1)
+// crank.turns     total movement since the page loaded, in turns
+// crank.moving    true while it is moving
+// crank.present   true once any key from the box has been heard (lets an app play by itself without a box)
+// crank.gyro      'unheard', 'resting', 'handled' or 'cranking': what the box's gyroscope last reported
+// crank.heardAgo() milliseconds since the box was last heard, Infinity if never
+// crank.feed(key) pretend the box typed a key (for on-screen cranks and tests)
 // Callbacks in the options: onStart(direction), onStep(direction), onStop().
 
 export function createCrank(options = {}) {
   const o = {
     target: typeof window !== 'undefined' ? window : null, // where to listen for keys; null = feed() only
-    stepsPerTurn: 24,   // must match STEPS_PER_TURN in CrankBox.ino
-    normalSpeed: 1,     // turns a second that play the music at its normal speed
-    minRate: 0.25,      // slowest and fastest rate() will return while turning
-    maxRate: 2.5,
-    steady: 0,          // 0 = follow the hand exactly, 1 = always normal speed while turning
+    stepsPerTurn: 36,   // must match STEPS_PER_TURN in CrankBox.ino
+    oneWay: true,       // true = "[" counts the same as "]": movement has no direction
+    normalSpeed: 0.5,   // turns a second that play the music at its normal speed
+    minRate: 0.6,       // slowest and fastest rate() will return while moving
+    maxRate: 2.2,
+    steady: 0,          // 0 = follow the hand exactly, 1 = always normal speed while moving
     onStart: null,
     onStep: null,
     onStop: null,
@@ -38,7 +43,8 @@ export function createCrank(options = {}) {
   };
 
   const WINDOW_MS = 250;   // speed is averaged over the keys of the last quarter second
-  const STALL_MS = 450;    // no key for this long counts as stopped, in case the "\" was lost
+  const STALL_MS = 900;    // no key for this long counts as stopped, in case the "\" was lost
+  const HANDLED_MS = 1200; // "handled" lasts this long after the last ' key
   const FIRST_GUESS = 0.5; // share of normal speed assumed between the first key and the second
   const TOP_SPEED = 5;     // turns a second; nothing a hand does is faster
 
@@ -48,6 +54,8 @@ export function createCrank(options = {}) {
   let moving = false;
   let present = false;
   let turns = 0;
+  let lastHeard = -Infinity;
+  let handledUntil = -Infinity;
 
   function halt() {
     const was = moving;
@@ -58,12 +66,15 @@ export function createCrank(options = {}) {
 
   function feed(key, time = clock()) {
     present = true;
+    lastHeard = time;
+    if (key === "'") { handledUntil = time + HANDLED_MS; return; }
+    if (key === ';') { handledUntil = -Infinity; return; }
     if (key === '\\') return halt();
-    const d = key === ']' ? 1 : -1;
+    const d = key === ']' || o.oneWay ? 1 : -1;
     if (!moving || d !== direction) times.length = 0;
     direction = d;
     times.push(time);
-    if (times.length > 20) times.shift();
+    if (times.length > 24) times.shift();
     turns += d / o.stepsPerTurn;
     if (!moving) {
       moving = true;
@@ -72,7 +83,7 @@ export function createCrank(options = {}) {
     o.onStep?.(d);
   }
 
-  // Turns a second right now, signed. Zero when stopped.
+  // Turns a second right now. Zero when stopped; negative only for a one-axis crank turned backwards.
   function speed(now = clock()) {
     if (!moving) return 0;
     const last = times[times.length - 1];
@@ -90,27 +101,25 @@ export function createCrank(options = {}) {
       const span = Math.max(last - times[first], 1);
       s = (times.length - 1 - first) / o.stepsPerTurn / (span / 1000);
     }
-    // While the next key is overdue the crank is slowing down: it cannot be
+    // While the next key is overdue the movement is slowing down: it cannot be
     // going faster than one step in the time waited so far.
     if (wait > 0) s = Math.min(s, 1000 / o.stepsPerTurn / wait);
     return direction * Math.min(s, TOP_SPEED);
   }
 
-  // Playback rate for the music: speed() scaled so normalSpeed gives 1.
+  // Playback rate for the music: speed() scaled so normalSpeed gives 1, kept between minRate and maxRate while moving.
   function rate(now = clock()) {
     const r = speed(now) / o.normalSpeed;
-    if (r === 0) return 0;
+    if (!moving) return 0;
     const size = 1 + (Math.abs(r) - 1) * (1 - o.steady);
-    return Math.sign(r) * Math.min(o.maxRate, Math.max(o.minRate, size));
+    return (r < 0 ? -1 : 1) * Math.min(o.maxRate, Math.max(o.minRate, size));
   }
 
+  const KEYS = { BracketRight: ']', BracketLeft: '[', Backslash: '\\', Quote: "'", Semicolon: ';' };
   function onKey(ev) {
-    const key = ev.code === 'BracketRight' || ev.key === ']' ? ']'
-      : ev.code === 'BracketLeft' || ev.key === '[' ? '['
-      : ev.code === 'Backslash' || ev.key === '\\' ? '\\'
-      : null;
+    const key = KEYS[ev.code] ?? (Object.values(KEYS).includes(ev.key) ? ev.key : null);
     if (!key || ev.ctrlKey || ev.metaKey || ev.altKey) return;
-    ev.preventDefault();          // keep the crank's keys out of text boxes
+    ev.preventDefault();          // keep the box's keys out of text boxes
     if (ev.repeat) return;        // a key held down on a real keyboard, not the box
     // The event's own time is when the key arrived, even if the page was busy.
     const now = clock();
@@ -127,6 +136,12 @@ export function createCrank(options = {}) {
     get turns() { return turns; },
     get moving() { speed(); return moving; },
     get present() { return present; },
+    get gyro() {
+      if (!present) return 'unheard';
+      speed();
+      return moving ? 'cranking' : clock() < handledUntil ? 'handled' : 'resting';
+    },
+    heardAgo(now = clock()) { return now - lastHeard; },
     destroy() { o.target?.removeEventListener('keydown', onKey); },
   };
 }

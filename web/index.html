@@ -52,7 +52,10 @@
         <div class="top">
           <h1>The Sound Collector</h1>
           <p>The paintings in the middle are ready to step inside. Drag to see what is coming.</p>
-          <button id="toscan"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8V6a2 2 0 012-2h2M16 4h2a2 2 0 012 2v2M20 16v2a2 2 0 01-2 2h-2M8 20H6a2 2 0 01-2-2v-2"/><circle cx="12" cy="12" r="3.2"/></svg><span>Scan a painting</span></button>
+          <div class="scans">
+            <button id="toscan"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8V6a2 2 0 012-2h2M16 4h2a2 2 0 012 2v2M20 16v2a2 2 0 01-2 2h-2M8 20H6a2 2 0 01-2-2v-2"/><circle cx="12" cy="12" r="3.2"/></svg><span>Scan a painting</span></button>
+            <button id="toitem" title="Point the camera at one thing in a painting to hear it alone"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="6.2"/><path d="M12 2.5v3.6M12 17.9v3.6M2.5 12h3.6M17.9 12h3.6"/><circle cx="12" cy="12" r="1.3" fill="currentColor" stroke="none"/></svg><span>Scan an individual item</span></button>
+          </div>
         </div>
         <p id="opening"></p>
       </div>
@@ -65,7 +68,12 @@
         <div class="frame"><i></i><i></i><i></i><i></i></div>
         <div class="top">
           <p class="eyebrow">The Sound Collector</p>
-          <h2>Scan a painting to step inside it</h2>
+          <h2 id="scantitle">Scan a painting to step inside it</h2>
+          <!-- Two ways of looking: at a whole painting, or at one thing in it. -->
+          <nav id="scanmode">
+            <button data-mode="painting" class="on">Scan a painting</button>
+            <button data-mode="item">Scan an individual item</button>
+          </nav>
         </div>
         <p id="scanstatus"></p>
         <div class="bar">
@@ -84,6 +92,8 @@
         </div>
       </div>
       <div id="toast"></div>
+      <!-- Shown once a Crank Box has been heard: whether it is still, in the hand, or turning. -->
+      <div id="box" hidden><i></i><span></span></div>
     </div>
     <script type="module" src="/src/main.js"></script>
   </body>

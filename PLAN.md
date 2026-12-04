@@ -159,3 +159,10 @@ Decisions Nicole made (asked directly): the Crank Box plays the music; new paint
 ## Update, 2026-12-03: the gallery gathers the lit paintings in the middle
 
 At Nicole's request the wall is no longer an even scatter. The paintings that can be stepped into form one block in the middle (as many columns as fit the screen, in `WORKS` order, a very long one beneath across two columns; a short column is centred; nothing still to come hangs inside the block). The "Coming soon" ones fill the columns round it and are met by dragging outward. On a 1440 x 900 screen all ten lit paintings fit on the first view.
+
+## Update, 2026-12-03: scanning one thing, and the crank plays it
+
+- **Scan an individual item** (scanner switch, gallery button, and the Scan pill inside a painting): the camera is pointed at one thing in the painting last visited (The Starry Night at first). `web/src/match.js` finds which part of the painting's picture the view shows, on the device, with no server, so it works on the hosted copy. Three of four looks must agree; then the thing opens on its own. It is picture matching against a known painting, not a general object detector. Tested by simulation and with a pretend camera in the browser, not with a real phone camera.
+- **Crank**: `web/src/crank.js` is now the hardware session's latest (36 steps a turn, no direction, gyroscope keys). With a box, one thing heard alone also sounds only while the box is turned. `?box` on the address says a box is in use before it is heard. A small lamp shows what the box is doing.
+- **iPhone**: any touch or key turns the sound on; the page declares itself as playback so the silent switch does not mute it.
+- The Starry Night's hotspot sounds (cypress first) and music are made ready as soon as sound is on.

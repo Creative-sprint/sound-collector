@@ -8,15 +8,18 @@
 //   4. Clicking a dot (or scrolling) steps towards one thing. Close up,
 //      everything else falls silent and a panel opens for it: three sounds to
 //      choose from, pause and volume.
-//   The Crank Box, when one is attached, plays the music: as fast as it is
-//   turned, backwards if turned backwards, and not at all when it is still.
-//   Without a box the music plays by itself.
+//   The scanner can also be shown one thing in a painting ("Scan an individual
+//   item"): it finds which thing that is and opens it on its own.
+//   The Crank Box, when one is attached, plays what is heard: the music as fast
+//   as the box is turned, one thing alone while it is turned, and nothing when it
+//   is still. Without a box everything plays by itself.
 //   5. "Collection" plays what other visitors made from that painting. Where a
 //      painting has more than one 3D view, a switch at the top right swaps them.
 
 import { ARTWORKS, SOUNDS, BASE } from './data/catalog.js';
 import { MORE } from './data/more.js';
 import { createCrank } from './crank.js';
+import { makeRef, locate, thingAt } from './match.js';
 import LIST from './data/gallery.json';
 import { Engine } from './audio/engine.js';
 import { Player } from './audio/player.js';
@@ -44,6 +47,8 @@ const small = () => Math.min(innerWidth, innerHeight) < 600;
 //   dots     where each hotspot sits in the painting: [across, down], 0 to 1 from the top left
 //   reach    how far from a dot a click on a flat model still counts, as a fraction of the painting's width
 //   crank    what scrolling steps towards unless the pointer is on something else
+//   areas    (optional) where each thing lies, for the scanner's "one thing" mode: ovals [across, down,
+//            radius across, radius down], as fractions of the painting. Without them, a round patch at each dot.
 //   views    the 3D pictures of it, first one first: world (a Blender world to stand in),
 //            canvas (the framed canvas as an object, a file in this project), moma (MoMA's own model, on Sketchfab)
 //   sounds   (optional) the key of another painting whose sounds and music this one shares: its own
@@ -62,6 +67,13 @@ const WORKS = {
     dots: { sky: [0.5, 0.37], cypress: [0.21, 0.71], stars: [0.345, 0.525], moon: [0.87, 0.165], steeple: [0.568, 0.8] },
     reach: { sky: 0.13, cypress: 0.12, stars: 0.07, moon: 0.09, steeple: 0.05 },
     crank: 'cypress',
+    areas: {
+      cypress: [[0.19, 0.36, 0.07, 0.32], [0.27, 0.8, 0.17, 0.2]],                 // the spire, and the wide foot of the tree
+      moon: [[0.9, 0.16, 0.1, 0.14]],
+      sky: [[0.47, 0.34, 0.14, 0.14], [0.7, 0.45, 0.09, 0.1]],                      // the great swirl and the smaller one
+      stars: [[0.345, 0.525, 0.07, 0.085], [0.095, 0.035, 0.05, 0.06], [0.34, 0.03, 0.05, 0.06], [0.61, 0.07, 0.05, 0.06], [0.23, 0.165, 0.045, 0.06], [0.32, 0.32, 0.04, 0.05], [0.71, 0.225, 0.05, 0.06], [0.12, 0.48, 0.04, 0.05]],
+      steeple: [[0.568, 0.77, 0.05, 0.12]],
+    },
     views: [{ kind: 'world', label: 'Gamescape' }, { kind: 'moma', label: 'MoMA 3D model' }],
     // MoMA's own model: The Starry Night, by The Museum of Modern Art, on Sketchfab, and where the canvas lies in it (metres).
     sketchfab: { uid: '756b03a918544497b7a4ba644e37550b', canvas: { x0: -0.4605, x1: 0.4605, top: 0.3426, bottom: -0.3944, y: 0.012 } },
@@ -210,13 +222,17 @@ const NEAR = 0.55, FAR = 0.3;     // how far in before a sound is heard alone, a
 
 const engine = new Engine();
 const player = new Player(engine);
-const crankBox = createCrank();   // hears the Crank Box's keys: ] and [ as it turns, \\ when it stops
+const crankBox = createCrank();   // hears the Crank Box's keys: ] as it moves, \\ when it stops, ' and ; from its gyroscope
+// Adding ?box to the address says a Crank Box is in use before it has been heard, so nothing plays until it moves.
+const BOXED = new URLSearchParams(location.search).has('box');
+const boxed = () => BOXED || crankBox.present;
 const scape = new Scape(engine);
 const sets = {};                  // what has been made ready for each painting: its 3D pictures and its songs
 let work = WORKS['starry-night']; // the painting being visited
 let set = null;                   // and what has been made ready for it
 const state = {
   phase: 'scan',                  // scan | gallery | in
+  scan: 'painting',               // what the scanner is looking for: a whole painting, or one thing in it (item)
   tab: 'soundscape',              // soundscape | collection
   view: 'world',                  // which of the painting's 3D pictures is wanted
   mix: load('sc.mix2', {}),       // painting -> element -> { pick: 0-2 (which of its three sounds), gain }
@@ -244,7 +260,24 @@ const stage = () => set?.stages[kindShown()];
 
 let waking;
 // Browsers allow sound only after a tap, so this is called from one.
-function wake() { return (waking ??= engine.start()); }
+function wake() { return (waking ??= engine.start().then(() => { setTimeout(warm, 250); })); }
+// Any touch or key (the Crank Box's included) turns the sound on. An iPhone with its silent switch on mutes a
+// web page unless the page says it is playing something.
+function unlock() {
+  try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch { /* not this browser */ }
+  wake();
+  if (engine.ctx && engine.ctx.state !== 'running') engine.ctx.resume().catch(() => {});
+}
+for (const type of ['pointerup', 'touchend', 'keydown']) window.addEventListener(type, unlock, true);
+// The first painting's sounds and music are made ready as soon as there is sound at all, the cypress first:
+// it is the first thing scanned.
+async function warm() {
+  const w = WORKS['starry-night'];
+  for (const e of [w.crank, ...w.hot.filter((h) => h !== w.crank)]) { engine.ensure(`${w.ns}.${e}`, voiceOf(e, w).v); await wait(40); }
+  const s = prepare(w.key);
+  await s.ready;
+  if (s.home) player.load(s.home.id).catch(() => {});
+}
 
 // A painting with no composed music plays all its sounds together instead.
 function soundscape() {
@@ -254,7 +287,7 @@ function soundscape() {
 async function playSong(songId) {
   state.song = songId;
   renderSongs();
-  if (!set.home) return soundscape();
+  if (!set.home) { if (!state.alone) soundscape(); return; }
   const song = songId === 'mine' ? { base: set.home.id, players: members() } : set.songs.find((s) => s.id === songId);
   await player.load(song.base);
   await player.voices(song.base, voicing(song.players));
@@ -301,6 +334,7 @@ function hearAll(resume = true) {
   state.paused = false;
   scape.stop();
   $('#panel').classList.remove('on');
+  if (prompting) { prompting = false; coach(''); }
   if (!resume || !set) return;
   if (!set.home) soundscape();
   else if (state.song === 'mine') player.voices(set.home.id, voicing(members()));
@@ -512,13 +546,13 @@ async function setView(view) {
 $('#views').addEventListener('click', (ev) => {
   const b = ev.target.closest('button');
   if (!b) return;
-  if (b.dataset.view) setView(b.dataset.view); else if ('scan' in b.dataset) toScan();
+  if (b.dataset.view) setView(b.dataset.view); else if ('scan' in b.dataset) toScan('item');
 });
 // The pills at the top right: one for each of the painting's 3D pictures, then one that goes to the scanner.
 const SCAN_ICON = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8V6a2 2 0 012-2h2M16 4h2a2 2 0 012 2v2M20 16v2a2 2 0 01-2 2h-2M8 20H6a2 2 0 01-2-2v-2"/><circle cx="12" cy="12" r="3.2"/></svg>';
 function renderViews() {
   $('#views').innerHTML = work.views.map((v) => `<button data-view="${v.kind}" class="${v.kind === state.view ? 'on' : ''}">${esc(v.label)}</button>`).join('')
-    + `<button data-scan title="Scan another painting">${SCAN_ICON}<span>Scan</span></button>`;
+    + `<button data-scan title="Scan one thing in this painting, or another painting">${SCAN_ICON}<span>Scan</span></button>`;
 }
 // Which picture is on screen: the one wanted; while MoMA's model is on its way, the first one; failing those, the flat painting.
 function kindShown() {
@@ -588,8 +622,9 @@ function prepare(key) {
 }
 
 // Step into a painting: it is there, whole, from the first moment, and everything plays at once.
-let opening = false;
-async function openWork(key) {
+// `alone`: one thing in it was scanned, so go straight to that thing and hear it by itself.
+let opening = false, prompting = false;   // prompting: "Turn the crank…" is on screen until the crank turns
+async function openWork(key, { alone = null } = {}) {
   if (opening || !WORKS[key]) return;
   opening = true;
   wake();
@@ -599,7 +634,8 @@ async function openWork(key) {
   if (set) { scape.stop(); $('#panel').classList.remove('on'); for (const s of Object.values(set.stages)) s?.focus(null, 0); }
   state.alone = null; state.paused = false; state.hover = null; state.focus = { element: null, amount: 0 }; state.song = 'mine';
   const next = prepare(key);
-  await Promise.all([wake(), next.ready]);
+  // (If no touch has turned the sound on yet, the painting opens all the same; the first touch or turn of the crank starts it.)
+  await Promise.all([Promise.race([wake(), wait(1500)]), next.ready]);
   if (!next.home) for (const sound of WORKS[key].art.sounds) { engine.ensure(sound.id, voiceOf(sound.id.split('.')[1], WORKS[key]).v); await wait(0); }
   // On a phone, let go of the other paintings' 3D pictures.
   if (small()) for (const other of Object.keys(sets)) if (other !== key) { Object.values(sets[other].stages).forEach((s) => s?.dispose()); delete sets[other]; }
@@ -618,10 +654,14 @@ async function openWork(key) {
   gallery.hide();
   document.body.classList.remove('scanning', 'browsing');
   $('#opening').textContent = '';
+  if (alone && work.hot.includes(alone)) {
+    setFocus(alone, 1);
+    if (boxed()) { coach(`Turn the crank to hear the ${SOUNDS[id(alone)].label.replace(/^(The|A) /, '').toLowerCase()}`); prompting = true; }
+  }
   await playSong('mine');
   // On a laptop or desktop, start fetching MoMA's model now so the switch to it is instant.
   if (work.sketchfab && !small()) setTimeout(() => fetchMoma(next), 1500);
-  setTimeout(() => { if (state.phase === 'in' && work.key === key && state.focus.amount < 0.05 && state.tab === 'soundscape') coach(crankBox.present ? 'Turn the crank to play · tap a dot to hear it alone' : `${'ontouchstart' in window ? 'Tap' : 'Click'} a dot to hear it alone`); }, 5000);
+  setTimeout(() => { if (state.phase === 'in' && work.key === key && state.focus.amount < 0.05 && state.tab === 'soundscape') coach(boxed() ? 'Turn the crank to play · tap a dot to hear it alone' : `${'ontouchstart' in window ? 'Tap' : 'Click'} a dot to hear it alone`); }, 5000);
   opening = false;
 }
 
@@ -648,18 +688,20 @@ function toGallery() {
   gallery.show();
 }
 $('#togallery').addEventListener('click', toGallery);
-// Back to the scanner, from the gallery or from inside a painting.
-function toScan() {
+// Back to the scanner, from the gallery or from inside a painting: to scan a whole painting, or one thing
+// in the painting last visited.
+function toScan(mode = state.scan) {
   if (state.phase === 'in') { stepBack(); hearAll(false); coach(''); hint(''); }
   state.phase = 'scan';
   gallery.hide();
   document.body.classList.remove('browsing');
   document.body.classList.add('scanning');
   $('#scanner').classList.remove('gone', 'shot');
-  says('');
+  setScanMode(mode);
   openCamera();
 }
-$('#toscan').addEventListener('click', toScan);
+$('#toscan').addEventListener('click', () => toScan('painting'));
+$('#toitem').addEventListener('click', () => toScan('item'));
 
 // ---------- the scanner: the landing page ----------
 
@@ -716,6 +758,7 @@ async function scan(image) {
 $('#snap').addEventListener('click', () => {
   const v = $('#cam');
   if (!camera || !v.videoWidth) return says('No camera picture yet. Choose a photo, or enter without scanning.');
+  if (state.scan === 'item') return snapItem([glimpse(v, marked())]);
   scan(shrink(v, v.videoWidth, v.videoHeight));
 });
 $('#pick').addEventListener('change', async (ev) => {
@@ -726,10 +769,137 @@ $('#pick').addEventListener('change', async (ev) => {
   const img = new Image();
   img.src = URL.createObjectURL(file);
   try { await img.decode(); } catch { return says('That file is not a picture this browser can open.'); }
+  if (state.scan === 'item') {
+    // A photo of one thing: the thing is taken to be in the middle, filling most of it or only some.
+    const w = img.naturalWidth, h = img.naturalHeight, side = Math.min(w, h);
+    return snapItem([1, 0.72, 0.5].map((k) => glimpse(img, { x: (w - side * k) / 2, y: (h - side * k) / 2, side: side * k })), img.src);
+  }
   scan(shrink(img, img.naturalWidth, img.naturalHeight));
 });
 // "Enter without scanning" goes to the gallery, to choose a painting there.
 $('#skip').addEventListener('click', toGallery);
+
+// ---------- the scanner, shown one thing in a painting ----------
+//
+// "Scan an individual item": the camera is pointed at one thing (the cypress, say). The page finds which part of
+// the painting it is being shown (match.js: it compares the camera's view with the painting's picture, here on
+// the device) and opens that thing on its own. It looks in the painting last visited, which at first is The
+// Starry Night. Nothing is sent anywhere, so this works on the hosted copy as well.
+
+const LOOK_MS = 180;                             // between looks while the camera is live
+const SURE = { score: 0.42, local: 0.42 };       // a look counts when the view fits the painting this well...
+const GUESS = { score: 0.36, local: 0.3 };       // ...and the shutter, pressed, settles for a little less
+const refs = {};                                 // painting -> its picture, made ready for searching
+const eye = document.createElement('canvas');
+eye.width = eye.height = 96;
+const eyeCtx = eye.getContext('2d', { willReadFrequently: true });
+let itemWork = work, recent = [], lookTimer = 0, quietUntil = 0;   // quietUntil: leave a message on screen until then
+
+function refFor(w) {
+  return (refs[w.key] ??= (async () => {
+    const img = new Image();
+    img.src = `${BASE}/gallery/${w.key}.jpg`;
+    await img.decode();
+    const c = document.createElement('canvas');
+    c.width = Math.min(480, img.naturalWidth);
+    c.height = Math.round((c.width * img.naturalHeight) / img.naturalWidth);
+    const g = c.getContext('2d', { willReadFrequently: true });
+    g.drawImage(img, 0, 0, c.width, c.height);
+    const ref = makeRef({ w: c.width, h: c.height, rgba: g.getImageData(0, 0, c.width, c.height).data });
+    // Where each thing lies: the painting's own ovals, or a round patch at each dot.
+    ref.areas = w.areas ?? Object.fromEntries(w.hot.map((e) => { const r = Math.max(0.09, w.reach[e] * 1.5); return [e, [[...w.dots[e], r, r * ref.aspect]]]; }));
+    ref.work = w;
+    refs[w.key].now = ref;
+    return ref;
+  })());
+}
+// The square between the corner marks, in the camera picture's own pixels. (The picture is scaled to cover the screen.)
+function marked() {
+  const v = $('#cam'), box = v.getBoundingClientRect(), f = $('#scanner .frame').getBoundingClientRect();
+  const k = Math.max(box.width / v.videoWidth, box.height / v.videoHeight);
+  return { x: (f.left - box.left - (box.width - v.videoWidth * k) / 2) / k, y: (f.top - box.top - (box.height - v.videoHeight * k) / 2) / k, side: f.width / k };
+}
+// That square of a picture, small.
+function glimpse(source, { x, y, side }) {
+  eyeCtx.imageSmoothingQuality = 'high';
+  eyeCtx.drawImage(source, x, y, side, side, 0, 0, 96, 96);
+  return { w: 96, h: 96, rgba: eyeCtx.getImageData(0, 0, 96, 96).data };
+}
+const thingName = (w, thing) => SOUNDS[`${w.ns}.${thing}`].label;
+const passes = (hit, bar) => hit.score >= bar.score && hit.local >= bar.local && hit.detail >= 0.03;
+
+// One look through the camera. The thing is known when three of the last four looks make out the same thing
+// in the same place: a hand that is still on it, not one passing over.
+function look() {
+  lookTimer = 0;
+  if (state.phase !== 'scan' || state.scan !== 'item') return;
+  lookTimer = setTimeout(look, LOOK_MS);
+  const v = $('#cam'), ref = refs[itemWork.key]?.now;
+  if (busy || !ref || !camera || !v.videoWidth) return;
+  const hit = locate(ref, glimpse(v, marked()));
+  const thing = passes(hit, SURE) ? thingAt(ref.areas, hit, ref.aspect) : null;
+  recent.push(thing ? { thing, u: hit.u, v: hit.v } : null);
+  if (recent.length > 4) recent.shift();
+  const last = recent[recent.length - 1];
+  const agree = last ? recent.filter((r) => r && r.thing === last.thing && Math.hypot(r.u - last.u, r.v - last.v) < 0.1).length : 0;
+  state.look = { ...hit, thing, agree };
+  $('#scanner').classList.toggle('seen', agree > 0);
+  if (agree || performance.now() > quietUntil) says(agree ? `${thingName(itemWork, last.thing)}…` : '');
+  if (agree >= 3) found(last.thing);
+}
+// The shutter, or a chosen photo: the best of the views given, on a single look.
+async function snapItem(views, picture) {
+  if (busy) return;
+  wake();
+  const ref = await refFor(itemWork);
+  let best = null;
+  for (const view of views) {
+    const hit = locate(ref, view), thing = passes(hit, GUESS) ? thingAt(ref.areas, hit, ref.aspect) : null;
+    if (thing && (!best || hit.score > best.hit.score)) best = { hit, thing };
+  }
+  if (best) found(best.thing, picture);
+  else { quietUntil = performance.now() + 4000; says(`Could not tell which part of ${itemWork.art.short} that is. Fill the corners with one thing and hold still.`); }
+}
+// It is known: hold the picture, name the thing, and open it on its own.
+async function found(thing, picture) {
+  if (busy) return;
+  busy = true;
+  recent = [];
+  wake();
+  const v = $('#cam'), w = itemWork;
+  if (picture) $('#shot').src = picture;
+  else if (camera && v.videoWidth) $('#shot').src = shrink(v, v.videoWidth, v.videoHeight);
+  $('#scanner').classList.add('shot', 'seen', 'found');
+  says(`${thingName(w, thing)} · ${w.art.moma.title}`);
+  try {
+    await wait(900);
+    await openWork(w.key, { alone: thing });
+  } finally {
+    $('#scanner').classList.remove('seen', 'found');
+    busy = false;
+  }
+}
+function setScanMode(mode) {
+  state.scan = mode;
+  itemWork = work;
+  recent = [];
+  clearTimeout(lookTimer);
+  lookTimer = 0;
+  document.querySelectorAll('#scanmode button').forEach((b) => b.classList.toggle('on', b.dataset.mode === mode));
+  $('#scanner').classList.toggle('item', mode === 'item');
+  $('#scanner').classList.remove('seen', 'found');
+  $('#scantitle').textContent = mode === 'item' ? `Point at one thing in ${itemWork.art.short}` : 'Scan a painting to step inside it';
+  says('');
+  if (mode === 'item') {
+    prepare(itemWork.key);      // so the painting is there the moment the thing is known
+    refFor(itemWork);
+    lookTimer = setTimeout(look, LOOK_MS);
+  }
+}
+$('#scanmode').addEventListener('click', (ev) => {
+  const mode = ev.target.closest('[data-mode]')?.dataset.mode;
+  if (mode && mode !== state.scan && !busy) setScanMode(mode);
+});
 
 // ---------- every frame ----------
 
@@ -738,13 +908,17 @@ function frame(now) {
   const dt = Math.min(0.1, (now - last) / 1000);
   last = now;
   const playing = state.phase === 'in' && !state.alone && !state.paused;
-  // With a Crank Box attached the music goes as the crank goes; without one it plays by itself.
-  const turning = crankBox.present ? crankBox.rate() : 1;
-  player.quick = crankBox.present;                       // a cranked box stops when the hand stops
+  // With a Crank Box attached the music goes as the box goes; without one it plays by itself.
+  const box = boxed(), turning = box ? crankBox.rate() : 1;
+  player.quick = scape.quick = box;                      // a cranked box starts and stops with the hand
   player.target = playing && set?.home ? turning : 0;
   if (state.alone || state.phase !== 'in' || !set?.home) player.rate *= 0.88; // the rest falls away quickly
   // A painting with no music: its soundscape is what the crank plays.
-  if (playing && set && !set.home && crankBox.present) { if (turning) scape.start(); else if (scape.on) scape.stop(); }
+  if (playing && set && !set.home && box) { if (turning) scape.start(); else if (scape.on) scape.stop(); }
+  // One thing heard alone is the crank's to play as well: it sounds while the box is turned.
+  if (box && state.phase === 'in' && state.alone && !state.paused) { if (turning) scape.start(); else if (scape.on) scape.stop(0.3); }
+  if (prompting && turning) { prompting = false; coach(''); }
+  showBox(box);
   player.tick();
   scape.tick();
   const levels = engine.ready ? { ...player.levels(), ...engine.levels() } : {};
@@ -754,10 +928,21 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 
+// The Crank Box's lamp: whether a box has been heard, and what it is doing.
+let boxMood = null;
+function showBox(box) {
+  const mood = box ? crankBox.gyro : null;
+  if (mood === boxMood) return;
+  boxMood = mood;
+  $('#box').hidden = !mood;
+  $('#box').className = mood ?? '';
+  $('#box span').textContent = { cranking: 'Crank Box · turning', handled: 'Crank Box · in hand', resting: 'Crank Box · still', unheard: 'Crank Box · not heard yet' }[mood] ?? '';
+}
+
 // The first painting is made ready while the visitor is still at the scanner.
 prepare('starry-night');
 requestAnimationFrame(frame);
 openCamera();
 
 // For checking from the browser console.
-window.sc = { engine, player, scape, state, sets, gallery, crank, crankBox, setFocus, openWork, toGallery, toScan, scan, shrink, get work() { return work; }, get stages() { return set?.stages ?? {}; } };
+window.sc = { engine, player, scape, state, sets, gallery, crank, crankBox, setFocus, openWork, toGallery, toScan, scan, shrink, refFor, locate, thingAt, get work() { return work; }, get stages() { return set?.stages ?? {}; } };

@@ -17,6 +17,7 @@ export class Scape {
     this.loops = new Map();  // sound -> { variant, voice }
     this.next = new Map();   // sound -> time of its next hit
     this.struck = new Map(); // sound -> which of its sounds was last struck
+    this.quick = false;      // played by the Crank Box: a sound comes in at once, as the hand begins
   }
 
   // `close`: a single sound heard up close, so struck sounds come round sooner.
@@ -27,9 +28,10 @@ export class Scape {
     this.close = close;
   }
   start() { this.on = true; }
-  stop() {
+  // `fade`: seconds for the running sounds to die away.
+  stop(fade = 0.9) {
     this.on = false;
-    this.loops.forEach((l) => l.voice.stop(0.9));
+    this.loops.forEach((l) => l.voice.stop(fade));
     this.loops.clear();
     this.next.clear();
     this.struck.clear();
@@ -51,7 +53,7 @@ export class Scape {
         const l = this.loops.get(m.sound);
         const g = (this.close ? 1 : 0.7) * level;
         if (l) l.voice.setGain(g, 0.3);
-        else this.loops.set(m.sound, { variant: m.variant, voice: this.engine.voice(m.sound, m.variant, { attack: this.close ? 0.6 : 1.6, gain: g, tag: 'scape' }) });
+        else this.loops.set(m.sound, { variant: m.variant, voice: this.engine.voice(m.sound, m.variant, { attack: this.quick ? 0.14 : this.close ? 0.6 : 1.6, gain: g, tag: 'scape' }) });
         continue;
       }
       let at = this.next.get(m.sound);

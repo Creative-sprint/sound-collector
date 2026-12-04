@@ -228,3 +228,45 @@ body.view-moma header nav, body.view-moma header .mid { pointer-events: auto; }
 #opening:empty { display: none; }
 body.browsing #toast { background: #15171c; color: #fff; top: auto; bottom: 1.6rem; }
 @media (max-width: 760px) { #gallery .top p { display: none; } #gallery .top { grid-template-columns: 1fr auto; } }
+
+/* ---------- scanning one thing in a painting ---------- */
+/* The scanner's two ways of looking. */
+#scanmode { display: inline-flex; gap: 0.15rem; margin-top: 0.75rem; padding: 0.18rem; border-radius: 999px; background: rgba(20, 26, 44, 0.45); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
+#scanmode button { padding: 0.42em 1.05em; border-radius: 999px; font-size: 0.84rem; color: rgba(255, 255, 255, 0.88); white-space: nowrap; }
+#scanmode button.on { background: #fff; color: #1d2b52; font-weight: 500; }
+/* One thing: a square to put it in. Its corners warm as the thing is made out, and close on it when it is known. */
+#scanner.item .frame { inset: auto; left: 50%; top: 49%; width: min(62vw, 42vh); aspect-ratio: 1; transform: translate(-50%, -50%); }
+#scanner.item.busy .frame { animation: none; }
+#scanner.item .frame i { transition: border-color 0.25s; }
+#scanner.item.seen .frame i { border-color: #ffe7a3; }
+#scanner.item.found .frame { animation: lock 0.55s ease-out both; }
+#scanner.item.found .frame i { border-color: #ffe7a3; }
+@keyframes lock { 0% { transform: translate(-50%, -50%) scale(1.14); } 100% { transform: translate(-50%, -50%) scale(1); } }
+#scanner.item #scanstatus { font-size: 1.05rem; }
+/* The gallery's two scan buttons. */
+#gallery .scans { justify-self: end; display: flex; gap: 0.5rem; }
+#toitem { display: flex; align-items: center; gap: 0.5em; padding: 0.5em 1.05em; border-radius: 999px; background: #fff; color: #15171c; box-shadow: inset 0 0 0 1.5px #15171c; font-size: 0.85rem; pointer-events: auto; white-space: nowrap; }
+/* The Crank Box, once heard. */
+#box { position: absolute; left: max(0.9rem, env(safe-area-inset-left)); bottom: max(0.9rem, env(safe-area-inset-bottom)); z-index: 12; display: flex; align-items: center; gap: 0.5em; padding: 0.3em 0.85em 0.3em 0.6em; border-radius: 999px; background: rgba(10, 14, 30, 0.55); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); font-size: 0.74rem; color: rgba(255, 255, 255, 0.9); pointer-events: none; white-space: nowrap; }
+#box[hidden] { display: none; }
+#box i { width: 8px; height: 8px; border-radius: 50%; background: rgba(255, 255, 255, 0.4); transition: background 0.2s, box-shadow 0.2s; }
+#box.handled i { background: #fff; }
+#box.cranking i { background: #ffe7a3; box-shadow: 0 0 8px 3px rgba(255, 231, 163, 0.75); }
+@media (max-height: 480px) {
+  #scanner.item .frame { top: 53%; width: min(60vw, 42vh); }
+  #scanmode { margin-top: 0.4rem; }
+  #scanmode button { font-size: 0.74rem; padding: 0.36em 0.9em; }
+  #box { left: max(0.5rem, env(safe-area-inset-left)); bottom: max(0.5rem, env(safe-area-inset-bottom)); padding: 0.3em; }
+  #box span { display: none; }
+}
+@media (max-width: 760px) { #toitem span, #toscan span { font-size: 0.78rem; } }
+@media (max-width: 900px) {
+  #gallery .top h1 { display: none; }
+  #gallery .top { grid-template-columns: 1fr; }
+  #gallery .scans { justify-self: center; }
+}
+@media (max-width: 560px) {
+  #scanmode button { font-size: 0.76rem; padding: 0.4em 0.85em; }
+  #box { left: 0.4rem; bottom: auto; top: max(0.4rem, env(safe-area-inset-top)); padding: 0.3em; }
+  #box span { display: none; }
+}
