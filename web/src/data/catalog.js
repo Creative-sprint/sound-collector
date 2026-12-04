@@ -1,4 +1,5 @@
 import moma from './moma.json';
+import { MORE } from './more.js';
 
 // Source of truth for artworks, elements and sound IDs (see ../../CONTRACT.md).
 //
@@ -235,6 +236,17 @@ export const ARTWORKS = {
     ],
   },
 };
+
+// The paintings that have sounds but no composed music (see more.js).
+for (const [key, m] of Object.entries(MORE)) {
+  ARTWORKS[key] = {
+    id: key, short: m.short, moma: moma[key], scene: [], flat: m.flat, intro: m.intro,
+    sounds: Object.entries(m.things).map(([thing, t]) => ({
+      id: `${key}.${thing}`, label: t.label, role: t.role, kind: t.kind, trim: t.trim, base: t.base, at: t.at, spots: [[...t.at, t.reach]], note: t.note,
+      variants: t.sounds.map(([, , about, make, gain = 1], i) => ({ name: about, picks: 100 - i, make, gain })),
+    })),
+  };
+}
 
 // When the site is hosted in a folder, file addresses start with that folder.
 export const BASE = import.meta.env.BASE_URL.replace(/\/$/, '');

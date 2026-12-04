@@ -16,16 +16,23 @@ export class Scape {
     this.members = [];       // [{ sound, variant, gain, muted }]
     this.loops = new Map();  // sound -> { variant, voice }
     this.next = new Map();   // sound -> time of its next hit
+    this.struck = new Map(); // sound -> which of its sounds was last struck
   }
 
   // `close`: a single sound heard up close, so struck sounds come round sooner.
-  set(members, { close = false } = {}) { this.members = members.filter((m) => !m.muted); this.close = close; }
+  set(members, { close = false } = {}) {
+    this.members = members.filter((m) => !m.muted);
+    // Coming close to one sound, or stepping back to them all: forget when the next hits were due, so nothing waits out an old gap.
+    if (close !== this.close) this.next.clear();
+    this.close = close;
+  }
   start() { this.on = true; }
   stop() {
     this.on = false;
     this.loops.forEach((l) => l.voice.stop(0.9));
     this.loops.clear();
     this.next.clear();
+    this.struck.clear();
   }
 
   // Called every frame.
@@ -48,8 +55,11 @@ export class Scape {
         continue;
       }
       let at = this.next.get(m.sound);
-      if (at === undefined) this.next.set(m.sound, (at = now + 0.3 + Math.random() * 1.6));
+      // Heard alone, a struck sound starts almost at once; and a newly chosen sound is struck straight away.
+      if (at === undefined) this.next.set(m.sound, (at = now + (this.close ? 0.12 : 0.3 + Math.random() * 1.6)));
+      if (this.close && this.struck.has(m.sound) && this.struck.get(m.sound) !== m.variant) at = now;
       if (now < at) continue;
+      this.struck.set(m.sound, m.variant);
       const tune = s.role === 'melody';
       this.engine.voice(m.sound, m.variant, {
         semi: tune ? SCALE[Math.floor(Math.random() * 8)] : 0,

@@ -35,3 +35,9 @@ The album, the popularity counts and passed-on symphonies are kept in the browse
 - `src/gallery.js`: the draggable wall of artworks. Its list is `src/data/gallery.json`, rebuilt with `node tools/gallery.mjs` (needs `MOMA_API_TOKEN` in `.env`).
 - `src/scene/stage.js` (a Blender world), `src/scene/canvas.js` (a framed canvas model in this project), `src/scene/moma3d.js` (MoMA's own model through Sketchfab's viewer), `src/scene/flat.js` (the plain image, used only when a 3D picture cannot be had).
 - `tools/compose.mjs` (The Starry Night), `tools/compose-dream.mjs` (The Dream) and `tools/compose-lilies.mjs` (Water Lilies) render each painting's music, the default piece in every voice of every hotspot.
+
+## Adding a painting (2026-12-03)
+
+- With sounds only: one entry in `src/data/more.js` (its model, hotspot places, three sounds each), its MoMA record in `src/data/moma.json`, its picture in `public/gallery/`, and its object number in `ALSO` in `tools/gallery.mjs` if it is not on the wall yet.
+- With composed music as well: sounds in `src/data/catalog.js`, a `tools/compose-*.mjs`, and an entry in `WORKS` in `src/main.js`.
+- `src/crank.js` hears the Crank Box (keys `]`, `[`, `\`); the music follows it when one is attached.

@@ -158,8 +158,8 @@ export class Player {
     const dt = Math.min(0.1, this.last === null ? 0 : now - this.last);
     this.last = now;
 
-    // A music box has weight: it picks up quickly and winds down slowly.
-    const ease = Math.abs(this.target) > Math.abs(this.rate) ? 6 : 1.6;
+    // A music box has weight: it picks up quickly and winds down slowly. Turned by hand (`quick`), it stops with the hand.
+    const ease = Math.abs(this.target) > Math.abs(this.rate) ? 6 : this.quick ? 12 : 1.6;
     this.rate += (this.target - this.rate) * Math.min(1, dt * ease);
     if (this.target === 0 && Math.abs(this.rate) < 0.01) this.rate = 0;
     const speed = Math.abs(this.rate), dir = this.rate < 0 ? -1 : 1, moving = speed >= STOPPED;

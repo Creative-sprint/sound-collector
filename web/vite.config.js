@@ -45,21 +45,17 @@ function serveVisuals() {
         fs.mkdirSync(path.dirname(path.join(out, rel)), { recursive: true });
         fs.copyFileSync(from, path.join(out, rel));
       };
-      // Scene files: approved exports, the Starry Night world, and every framed-canvas model.
-      const builds = fs.existsSync(path.join(visualsRoot, 'build')) ? fs.readdirSync(path.join(visualsRoot, 'build')).filter((d) => d === 'starry-night-world' || d.endsWith('-canvas')).map((d) => `build/${d}`) : [];
-      for (const dir of ['exports', ...builds]) {
-        const full = path.join(visualsRoot, dir);
-        if (!fs.existsSync(full)) continue;
-        for (const name of fs.readdirSync(full)) if (path.extname(name) === '.glb') copy(path.join(dir, name));
-      }
-      // The photographs the flat views fall back on: everything under source/, one folder deep.
-      const photos = (dir) => {
-        for (const entry of fs.readdirSync(path.join(visualsRoot, dir), { withFileTypes: true })) {
-          if (entry.isDirectory() && dir === 'source') photos(path.join(dir, entry.name));
-          else if (path.extname(entry.name) === '.jpg') copy(path.join(dir, entry.name));
+      // Only what the app refers to is published: every /visuals/... address written in src/. A model
+      // or picture that is in the visuals folder but not lit in the app stays out of the build.
+      const src = path.resolve(path.dirname(fileURLToPath(import.meta.url)), 'src'), wanted = new Set();
+      const read = (dir) => {
+        for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+          if (entry.isDirectory()) read(path.join(dir, entry.name));
+          else if (/\.(js|json)$/.test(entry.name)) for (const m of fs.readFileSync(path.join(dir, entry.name), 'utf8').matchAll(/\/visuals\/([A-Za-z0-9_\-\/.]+\.(?:glb|jpg))/g)) wanted.add(m[1]);
         }
       };
-      if (fs.existsSync(path.join(visualsRoot, 'source'))) photos('source');
+      read(src);
+      for (const rel of wanted) copy(rel);
     },
   };
 }

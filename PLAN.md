@@ -143,3 +143,15 @@ Nicole asked for Monet's other Water Lilies, the three panels (MoMA 666.1959.a-c
 - Blocked: the picture. The API serves only a 192-pixel thumbnail, and MoMA's website answers scripts with a bot check, which was not worked around. Nicole needs to save the picture from the page into `visuals/source/water-lilies-triptych/`. Then: run the Blender script, add the `WORKS` entry (hotspots chosen from the picture), make its gallery picture.
 - `web/tools/gallery.mjs` now only adds to the gallery list (works named in `ALSO`); `--fresh` re-chooses everything, which reshuffles the wall.
 - The visuals session has also built a canvas model of Monet's Agapanthus (object 79922) at her request; no sounds or gallery entry were asked for.
+
+## Update, 2026-12-03 late night: ten paintings, the crank plays the music
+
+Decisions Nicole made (asked directly): the Crank Box plays the music; new paintings get sounds but no composed music.
+
+- **Crank** (`web/src/crank.js`, written by the hardware session; see `crank-box/FOR-WEB.md`): the box types `]`, `[` and `\`. With a box heard, the music goes at the crank's speed, backwards if turned backwards, and stops within about a third of a second when the hand stops. With no box, it plays by itself. The keys no longer step in; clicking a dot or scrolling does.
+- **Sounds without music**: a painting with no composed piece plays all its sounds together (`soundscape()` in `main.js`, `web/src/audio/scape.js`), and a visited hotspot alone. It has no Collection tab. With a box attached, the soundscape plays only while the crank turns; a visited hotspot plays regardless.
+- **Six more paintings**, all in one file, `web/src/data/more.js` (hotspots, three sounds each, notes): The Sleeping Gypsy, Evening Honfleur, The Olive Trees, Pines and Rocks, Agapanthus, The Park. Their framed-canvas models and hotspot places are the visuals session's (`visuals/build/canvas-models.notes.md`).
+- **Water Lilies in three panels** (object 80220): built with `visuals/scripts/wl3_canvas.py` from MoMA's 1024-pixel picture; it shares the single canvas's sounds and music (`sounds: 'water-lilies'` in `WORKS`).
+- **Pictures**: MoMA's open collection data (github.com/MuseumofModernArt/collection) lists a 1024-pixel image address for every work, which answers ordinary requests; MoMA's collection pages answer scripts with a bot check, which was not worked around. A fuller picture saved by hand rebuilds a sharper model.
+- **Not lit, waiting on Nicole**: Kandinsky's four Campbell panels and Hartley's Evening Storm have models, but her own list says they are still in copyright. Hosted builds now copy only the scene files and pictures that `web/src` refers to, so unlit models are not published.
+- Fixed on the way: a visited struck sound could wait out a long gap before first sounding; the gallery list script reshuffled the wall when re-run.

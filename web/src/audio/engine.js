@@ -73,7 +73,7 @@ export class Engine {
   voice(id, variant = 0, { when = 0, offset = 0, rate = 1, reverse = false, gain = 1, semi = 0, attack = 0.01, hold = 0, pan, tag = 'tap' } = {}) {
     const ctx = this.ctx, s = SOUNDS[id], b = this.ensure(id, variant);
     const role = ROLE_MIX[s.role];
-    const mix = { gain: role.gain * (s.trim ?? 1), send: role.send };
+    const mix = { gain: role.gain * (s.trim ?? 1) * (s.variants[variant]?.gain ?? 1), send: role.send };
     const at = Math.max(when, ctx.currentTime);
     const src = ctx.createBufferSource();
     src.buffer = reverse ? b.rev : b.fwd;

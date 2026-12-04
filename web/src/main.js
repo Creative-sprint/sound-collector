@@ -5,13 +5,18 @@
 //      paintings can be stepped into.
 //   3. Inside a painting, every sound and the music play at once, and each
 //      thing that makes a sound has a hotspot dot.
-//   4. Turning the crank (or scrolling, or clicking a dot) steps towards one
-//      thing. Close up, everything else falls silent and a panel opens for it:
-//      three sounds to choose from, pause and volume.
+//   4. Clicking a dot (or scrolling) steps towards one thing. Close up,
+//      everything else falls silent and a panel opens for it: three sounds to
+//      choose from, pause and volume.
+//   The Crank Box, when one is attached, plays the music: as fast as it is
+//   turned, backwards if turned backwards, and not at all when it is still.
+//   Without a box the music plays by itself.
 //   5. "Collection" plays what other visitors made from that painting. Where a
 //      painting has more than one 3D view, a switch at the top right swaps them.
 
 import { ARTWORKS, SOUNDS, BASE } from './data/catalog.js';
+import { MORE } from './data/more.js';
+import { createCrank } from './crank.js';
 import LIST from './data/gallery.json';
 import { Engine } from './audio/engine.js';
 import { Player } from './audio/player.js';
@@ -38,7 +43,7 @@ const small = () => Math.min(innerWidth, innerHeight) < 600;
 //   moma     its object number at MoMA (the scanner and the gallery know it by this)
 //   dots     where each hotspot sits in the painting: [across, down], 0 to 1 from the top left
 //   reach    how far from a dot a click on a flat model still counts, as a fraction of the painting's width
-//   crank    what the crank steps towards unless something else is chosen
+//   crank    what scrolling steps towards unless the pointer is on something else
 //   views    the 3D pictures of it, first one first: world (a Blender world to stand in),
 //            canvas (the framed canvas as an object, a file in this project), moma (MoMA's own model, on Sketchfab)
 //   sounds   (optional) the key of another painting whose sounds and music this one shares: its own
@@ -167,7 +172,33 @@ const WORKS = {
       ],
     },
   },
+  'water-lilies-triptych': {
+    // Monet's Water Lilies in three panels, MoMA 666.1959.a-c: nearly thirteen metres of the same pond. It shares
+    // the single canvas's sounds and music; its hotspots are its own, one or two to a panel.
+    key: 'water-lilies-triptych', moma: '80220', year: '1914–26', match: /water lil/i, tile: 6.481,
+    sounds: 'water-lilies', short: 'Water Lilies, in three panels',
+    record: { objectID: 80220, objectNumber: '666.1959.a-c', medium: 'Oil on canvas, three panels', dimensions: 'Each 6\' 6 3/4" x 13\' 11 1/4" (200 x 424.8 cm), overall 6\' 6 3/4" x 41\' 10 3/8" (200 x 1276 cm)' },
+    flat: { src: '/visuals/source/water-lilies-triptych/water-lilies-triptych_moma_1024.jpg', crop: [0, 0, 1, 1] },
+    dots: { frog: [0.09, 0.62], dragonflies: [0.41, 0.46], breeze: [0.62, 0.28], ripples: [0.86, 0.72] },
+    reach: { frog: 0.03, dragonflies: 0.03, breeze: 0.035, ripples: 0.03 },
+    crank: 'breeze',
+    // Made in Blender from MoMA's photograph of the three panels.
+    views: [{ kind: 'canvas', label: '3D model' }],
+    canvas: ['/visuals/build/water-lilies-triptych-canvas/water-lilies-triptych.glb'],
+  },
 };
+// The paintings with sounds but no composed music, from data/more.js: each is a framed canvas with a dot for each thing.
+for (const [key, m] of Object.entries(MORE)) {
+  WORKS[key] = {
+    key, moma: m.moma, year: m.year, tile: m.tile, match: new RegExp(m.short.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i'),
+    dots: Object.fromEntries(Object.entries(m.things).map(([thing, t]) => [thing, t.at])),
+    reach: Object.fromEntries(Object.entries(m.things).map(([thing, t]) => [thing, t.reach])),
+    crank: Object.keys(m.things)[0],
+    views: [{ kind: 'canvas', label: '3D model' }],
+    canvas: [m.model],
+    voices: Object.fromEntries(Object.entries(m.things).map(([thing, t]) => [thing, t.sounds.map(([name, draw, about], v) => ({ v, name, draw, about }))])),
+  };
+}
 for (const w of Object.values(WORKS)) {
   w.ns = w.sounds ?? w.key;                                    // whose sounds and music it uses
   w.art = { ...ARTWORKS[w.ns], ...(w.sounds ? { short: w.short, moma: { ...ARTWORKS[w.ns].moma, ...w.record }, flat: w.flat ?? ARTWORKS[w.ns].flat } : {}) };
@@ -179,6 +210,7 @@ const NEAR = 0.55, FAR = 0.3;     // how far in before a sound is heard alone, a
 
 const engine = new Engine();
 const player = new Player(engine);
+const crankBox = createCrank();   // hears the Crank Box's keys: ] and [ as it turns, \\ when it stops
 const scape = new Scape(engine);
 const sets = {};                  // what has been made ready for each painting: its 3D pictures and its songs
 let work = WORKS['starry-night']; // the painting being visited
@@ -214,9 +246,15 @@ let waking;
 // Browsers allow sound only after a tap, so this is called from one.
 function wake() { return (waking ??= engine.start()); }
 
+// A painting with no composed music plays all its sounds together instead.
+function soundscape() {
+  scape.set(members());
+  scape.start();
+}
 async function playSong(songId) {
   state.song = songId;
   renderSongs();
+  if (!set.home) return soundscape();
   const song = songId === 'mine' ? { base: set.home.id, players: members() } : set.songs.find((s) => s.id === songId);
   await player.load(song.base);
   await player.voices(song.base, voicing(song.players));
@@ -227,7 +265,8 @@ async function playSong(songId) {
 // After a change to my own mix.
 function mixChanged() {
   save('sc.mix2', state.mix);
-  if (state.song === 'mine') {
+  if (!set.home) { if (!state.alone) scape.set(members()); }
+  else if (state.song === 'mine') {
     player.setMix(members(), true);
     if (!state.alone) player.voices(set.home.id, voicing(members()));
   }
@@ -256,12 +295,15 @@ function hearAlone(element) {
   renderPanel();
   $('#panel').classList.add('on');
 }
-function hearAll() {
+// Back to everything at once. `resume` is false when the painting is being left.
+function hearAll(resume = true) {
   state.alone = null;
   state.paused = false;
   scape.stop();
   $('#panel').classList.remove('on');
-  if (state.song === 'mine' && set?.home) player.voices(set.home.id, voicing(members()));
+  if (!resume || !set) return;
+  if (!set.home) soundscape();
+  else if (state.song === 'mine') player.voices(set.home.id, voicing(members()));
 }
 function stepBack() { if (state.focus.element) setFocus(state.focus.element, 0); }
 
@@ -531,12 +573,8 @@ function toast(text) {
   toastTimer = setTimeout(() => $('#toast').classList.remove('on'), 3600);
 }
 
-// The crank box types "]" for each step forwards and "[" for each step back.
-window.addEventListener('keydown', (ev) => {
-  if (ev.key === ']') crank(0.08);
-  else if (ev.key === '[') crank(-0.08);
-  else if (ev.key === 'Escape') stepBack();
-});
+// Escape steps back from a hotspot. (The Crank Box's keys are heard by crank.js: it plays the music.)
+window.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') stepBack(); });
 
 // ---------- opening a painting ----------
 
@@ -562,6 +600,7 @@ async function openWork(key) {
   state.alone = null; state.paused = false; state.hover = null; state.focus = { element: null, amount: 0 }; state.song = 'mine';
   const next = prepare(key);
   await Promise.all([wake(), next.ready]);
+  if (!next.home) for (const sound of WORKS[key].art.sounds) { engine.ensure(sound.id, voiceOf(sound.id.split('.')[1], WORKS[key]).v); await wait(0); }
   // On a phone, let go of the other paintings' 3D pictures.
   if (small()) for (const other of Object.keys(sets)) if (other !== key) { Object.values(sets[other].stages).forEach((s) => s?.dispose()); delete sets[other]; }
   work = WORKS[key];
@@ -572,6 +611,7 @@ async function openWork(key) {
   $('#collection').classList.remove('on');
   renderViews();
   renderSongs();
+  $('[data-tab=collection]').hidden = !set.home;   // a painting with no composed music has no pieces to collect
   showStage();
   state.phase = 'in';
   $('#scanner').classList.add('gone');
@@ -581,7 +621,7 @@ async function openWork(key) {
   await playSong('mine');
   // On a laptop or desktop, start fetching MoMA's model now so the switch to it is instant.
   if (work.sketchfab && !small()) setTimeout(() => fetchMoma(next), 1500);
-  setTimeout(() => { if (state.phase === 'in' && work.key === key && state.focus.amount < 0.05 && state.tab === 'soundscape') coach('Turn the crank to step closer'); }, 5000);
+  setTimeout(() => { if (state.phase === 'in' && work.key === key && state.focus.amount < 0.05 && state.tab === 'soundscape') coach(crankBox.present ? 'Turn the crank to play · tap a dot to hear it alone' : `${'ontouchstart' in window ? 'Tap' : 'Click'} a dot to hear it alone`); }, 5000);
   opening = false;
 }
 
@@ -592,7 +632,7 @@ const gallery = new Gallery($('#gallery'), {
   // MoMA's list, with the prepared paintings shown from this project's own sharper pictures.
   tiles: LIST.map((a) => {
     const w = byMoma[a.objectID];
-    return { key: w?.key ?? a.objectID, ready: !!w, title: a.title, artist: a.artist, year: w?.year ?? /\b(1[89]\d\d)\b/.exec(a.dated ?? '')?.[1] ?? '', aspect: a.aspect, src: w ? `${BASE}/gallery/${w.key}.jpg` : a.thumb };
+    return { key: w?.key ?? a.objectID, ready: !!w, order: w ? Object.keys(WORKS).indexOf(w.key) : 0, title: a.title, artist: a.artist, year: w?.year ?? /\b(1[89]\d\d)\b/.exec(a.dated ?? '')?.[1] ?? '', aspect: w?.tile ?? a.aspect, src: w ? `${BASE}/gallery/${w.key}.jpg` : a.thumb };
   }),
   onOpen: (key) => openWork(key),
   onSoon: (tile) => toast(`${tile.title} is not ready yet. The paintings marked with a light are.`),
@@ -600,7 +640,7 @@ const gallery = new Gallery($('#gallery'), {
 function toGallery() {
   wake();
   camera?.getTracks().forEach((t) => t.stop());
-  if (state.phase === 'in') { stepBack(); hearAll(); coach(''); hint(''); }
+  if (state.phase === 'in') { stepBack(); hearAll(false); coach(''); hint(''); }
   state.phase = 'gallery';
   $('#scanner').classList.add('gone');
   document.body.classList.remove('scanning');
@@ -610,7 +650,7 @@ function toGallery() {
 $('#togallery').addEventListener('click', toGallery);
 // Back to the scanner, from the gallery or from inside a painting.
 function toScan() {
-  if (state.phase === 'in') { stepBack(); hearAll(); coach(''); hint(''); }
+  if (state.phase === 'in') { stepBack(); hearAll(false); coach(''); hint(''); }
   state.phase = 'scan';
   gallery.hide();
   document.body.classList.remove('browsing');
@@ -698,8 +738,13 @@ function frame(now) {
   const dt = Math.min(0.1, (now - last) / 1000);
   last = now;
   const playing = state.phase === 'in' && !state.alone && !state.paused;
-  player.target = playing ? 1 : 0;
-  if (state.alone || state.phase !== 'in') player.rate *= 0.88; // the rest falls away quickly
+  // With a Crank Box attached the music goes as the crank goes; without one it plays by itself.
+  const turning = crankBox.present ? crankBox.rate() : 1;
+  player.quick = crankBox.present;                       // a cranked box stops when the hand stops
+  player.target = playing && set?.home ? turning : 0;
+  if (state.alone || state.phase !== 'in' || !set?.home) player.rate *= 0.88; // the rest falls away quickly
+  // A painting with no music: its soundscape is what the crank plays.
+  if (playing && set && !set.home && crankBox.present) { if (turning) scape.start(); else if (scape.on) scape.stop(); }
   player.tick();
   scape.tick();
   const levels = engine.ready ? { ...player.levels(), ...engine.levels() } : {};
@@ -715,4 +760,4 @@ requestAnimationFrame(frame);
 openCamera();
 
 // For checking from the browser console.
-window.sc = { engine, player, scape, state, sets, gallery, crank, setFocus, openWork, toGallery, toScan, scan, shrink, get work() { return work; }, get stages() { return set?.stages ?? {}; } };
+window.sc = { engine, player, scape, state, sets, gallery, crank, crankBox, setFocus, openWork, toGallery, toScan, scan, shrink, get work() { return work; }, get stages() { return set?.stages ?? {}; } };

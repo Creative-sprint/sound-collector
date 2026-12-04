@@ -2,7 +2,8 @@
 // direction and it keeps coming round. Paintings that have been prepared can
 // be stepped into; the rest are waiting their turn.
 //
-// tiles: [{ key, title, artist, year, aspect, src, ready }]. `key` is passed
+// tiles: [{ key, title, artist, year, aspect, src, ready, order }]. `order` puts the
+// prepared paintings in sequence, the first nearest the middle. `key` is passed
 // to onOpen when a ready tile is clicked, and to onSoon for the others.
 
 const rand = (seed) => { let a = seed >>> 0; return () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; };
@@ -61,15 +62,17 @@ export class Gallery {
     const vw = this.root.clientWidth, vh = this.root.clientHeight, r = rand(7);
     const small = Math.min(vw, vh) < 560, k = small ? 0.62 : 1;
     const pitch = Math.round(310 * k), cols = Math.max(7, Math.ceil(vw / pitch) + 3);
-    const ready = this.tiles.map((t, i) => (t.ready ? i : -1)).filter((i) => i >= 0);
+    const ready = this.tiles.map((t, i) => (t.ready ? i : -1)).filter((i) => i >= 0).sort((a, b) => (this.tiles[a].order ?? 0) - (this.tiles[b].order ?? 0));
     const rest = this.tiles.map((t, i) => (t.ready ? -1 : i)).filter((i) => i >= 0);
     // A very long, low picture (a painting in three panels, say) lies across two columns.
     const spans = (i) => this.tiles[i].aspect > 4;
-    // The prepared paintings go near the middle of the first screen: the usual ones side by side in the
-    // second row, the very long ones beneath them. The usual ones come round again half a wall away.
+    // The prepared paintings each have a place: one to a column in the second row, the first nearest the
+    // middle of the first screen and the rest fanning out to either side (then the fourth row, if there are
+    // more than there are columns). The very long ones lie beneath the first of them.
     const mid = Math.floor(vw / pitch / 2);
     const fixed = new Map();
-    ready.filter((i) => !spans(i)).forEach((i, n) => { fixed.set(`${wrap(mid - 1 + n, cols)}:1`, i); fixed.set(`${wrap(mid - 1 + n + Math.floor(cols / 2), cols)}:${n % 2 ? 0 : 2}`, i); });
+    const fan = (n) => wrap(mid - 1 + (n % 2 ? (n + 1) / 2 : -n / 2), cols);   // mid-1, mid, mid-2, mid+1, mid-3, ...
+    ready.filter((i) => !spans(i)).forEach((i, n) => fixed.set(`${fan(n % cols)}:${1 + 2 * Math.floor(n / cols)}`, i));
     ready.filter(spans).forEach((i, n) => fixed.set(`${wrap(mid - 1 + 2 * n, cols)}:2`, i));
     const used = new Set(fixed.values());
     const queue = rest.filter((i) => !used.has(i));
@@ -113,7 +116,7 @@ export class Gallery {
     this.pad = Math.round(460 * k);   // room for the tallest picture to slide fully off before it comes round
     this.cols = cols;
     // Start with the prepared paintings either side of the middle of the screen, a little above centre.
-    this.at = { x: Math.round(vw / 2 - mid * pitch), y: Math.round(first ? vh * 0.42 - first.h / 2 - first.y : 0) };
+    this.at = { x: Math.round(vw / 2 - mid * pitch), y: Math.round(first ? vh * 0.37 - first.h / 2 - first.y : 0) };
     this.place();
   }
 
