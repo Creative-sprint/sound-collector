@@ -14,11 +14,19 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 const LOOK = { yaw: 1.9, up: 0.9, down: 0.45 };   // how far you can turn, in radians
 const GLOW = false;                                // the light round each thing's outline; off: hotspots are dots
 const STEP_IN = 0.12;                             // how much of the way to a hotspot you move when stepping in
+const ARRIVE = { back: 2.5, seconds: 2, wait: 0.2 }; // arriving: how far back the view starts, metres, how long it takes to drift in, and how long it waits first
+// Keeping to the painted part of the world: how wide the kept thing is (half, metres), how far from it you
+// can walk and how close to it you can come (metres), how near the far thing you can come (as a share of the
+// distance from where you start), and, once you are level with the kept thing or past it, how far ahead it
+// is still taken to be when working out how far you can turn (metres).
+const KEEP = { half: 2.5, far: 14, clear: 2.6, near: 0.5, ahead: 4 };
 const ROAM = { radius: 200, speed: 22 };           // how far you can walk, metres and metres a second
 
 export class Stage {
-  constructor(container, { onTap, onHover, onWheel, rare = new Set() }) {
+  constructor(container, { onTap, onHover, onWheel, onRoam, clickable = () => true, rare = new Set() }) {
+    this.onRoam = onRoam;       // called when the visitor starts to look around, and while they walk
     this.container = container;
+    this.clickable = clickable; // which sounds answer to the pointer; the rest are scenery
     this.onTap = onTap;
     this.onHover = onHover;
     this.onWheel = onWheel;
@@ -304,6 +312,18 @@ export class Stage {
     this.container.remove();
   }
 
+  // Arriving: the view starts a way back and drifts slowly in to where the painter stood.
+  // It waits a moment first, while the scanner fades away over it, and is timed by the clock, so a slow frame cannot stretch it.
+  arrive(seconds = ARRIVE.seconds, wait = ARRIVE.wait) { this.arrival = { from: performance.now() / 1000 + wait, seconds }; }
+  // How far back the view still is, from 1 (just arrived) to 0 (there), easing away and to a stop.
+  arriving() {
+    const a = this.arrival;
+    if (!a) return 0;
+    const p = (performance.now() / 1000 - a.from) / a.seconds;
+    if (p >= 1) { this.arrival = null; return 0; }
+    return p <= 0 ? 1 : 1 - p * p * (3 - 2 * p);
+  }
+
   // Play the scene's opening once (the sky assembling from flecks of paint).
   enter() {
     if (!this.intro || this.entered) return;
@@ -384,10 +404,12 @@ export class Stage {
       const p = this.press;
       if (!p.moved && Math.hypot(e.clientX - p.x, e.clientY - p.y) < 5) return;
       p.moved = true;
+      this.onRoam?.();
       // Drag the scene: pull right to turn left, like dragging a photo.
       const k = THREE.MathUtils.degToRad(this.camera.fov) / this.renderer.domElement.clientHeight;
-      this.look.yaw = THREE.MathUtils.clamp(this.look.yaw - (e.clientX - p.lx) * k, -LOOK.yaw, LOOK.yaw);
-      this.look.pitch = THREE.MathUtils.clamp(this.look.pitch + (e.clientY - p.ly) * k, -LOOK.down, LOOK.up);
+      const b = this.bounds();
+      this.look.yaw = THREE.MathUtils.clamp(this.look.yaw - (e.clientX - p.lx) * k, b.left, b.right);
+      this.look.pitch = THREE.MathUtils.clamp(this.look.pitch + (e.clientY - p.ly) * k, -LOOK.down, b.up);
       p.lx = e.clientX; p.ly = e.clientY;
       this.renderer.domElement.style.cursor = 'grabbing';
       return;
@@ -405,7 +427,7 @@ export class Stage {
     const dot = this.dotNear(this.pointer);
     if (dot) return this.onTap?.(dot.sound, { dot: true });
     const hit = this.pick();
-    if (hit) this.onTap?.(hit.object.userData.sound, { object: hit.object, name: hit.object.name });
+    if (hit && this.clickable(hit.object.userData.sound)) this.onTap?.(hit.object.userData.sound, { object: hit.object, name: hit.object.name });
     else this.onTap?.(null, {}); // a click on nothing in particular
   }
 
@@ -416,13 +438,84 @@ export class Stage {
   }
 
   // Move along the ground: forward and sideways in metres, staying inside the valley.
+  // Keep the visitor where the painting was made to be seen from. `keep` is the sound that must stay in view
+  // (not left of the middle of the picture, not off its left edge) and near; `near` is the sound not to walk
+  // up to; `top` names the highest things worth seeing, which may come no lower than `inset()` pixels from
+  // the top of the picture when looking up.
+  setLimits({ keep, near, top, inset }) {
+    const point = (sound) => this.dots.find((d) => d.sound === sound)?.point;
+    const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(this.home.quaternion);
+    const flat = forward.clone().setY(0).normalize();
+    let high = null;
+    this.scene.traverse((o) => {
+      if (!o.isMesh || !top?.test(o.name)) return;
+      o.geometry.computeBoundingBox();
+      const c = o.geometry.boundingBox.getCenter(new THREE.Vector3()).applyMatrix4(o.matrixWorld).sub(this.home.position);
+      const rise = Math.atan2(c.y, Math.hypot(c.x, c.z));
+      if (high === null || rise > high) high = rise;
+    });
+    // The kept thing also hides the other hotspots' dots while they are behind it.
+    this.blockers = [];
+    this.scene.traverse((o) => { if (o.isMesh && o.userData.sound === keep) this.blockers.push(o); });
+    this.limits = { sound: keep, keep: point(keep), near: point(near), high, inset, flat, right: new THREE.Vector3(-flat.z, 0, flat.x), tilt: Math.asin(forward.y) };
+  }
+  // How far the view may turn, in radians, standing at `at`: { left, right, up }.
+  bounds(at = this.where) {
+    const m = this.limits, b = { left: -LOOK.yaw, right: LOOK.yaw, up: LOOK.up };
+    if (!m) return b;
+    const halfV = THREE.MathUtils.degToRad(this.camera.fov) / 2;
+    if (m.keep) {
+      const d = m.keep.clone().sub(at), r = d.dot(m.right), f = Math.max(KEEP.ahead, d.dot(m.flat));
+      const bearing = Math.atan2(r, f); // where it is: left of the painter's line of sight is negative
+      b.left = Math.max(b.left, bearing);
+      b.right = Math.min(b.right, bearing + Math.atan(Math.tan(halfV) * this.camera.aspect) + Math.atan2(KEEP.half, Math.hypot(r, f)));
+    }
+    if (m.high !== null) {
+      const h = this.renderer.domElement.clientHeight || 1, line = Math.atan(Math.tan(halfV) * (1 - (2 * (m.inset?.() ?? 0)) / h));
+      b.up = THREE.MathUtils.clamp(m.high - m.tilt - line, 0, b.up);
+    }
+    return b;
+  }
+  // Whether the visitor may stand at `at`, looking the way they are.
+  allowed(at) {
+    const m = this.limits;
+    if (!m) return true;
+    const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+    if (m.keep && flat(at, m.keep) > Math.max(KEEP.far, flat(this.home.position, m.keep))) return false;
+    if (m.keep && flat(at, m.keep) < KEEP.clear) return false;
+    if (m.near && flat(at, m.near) < KEEP.near * flat(this.home.position, m.near)) return false;
+    const b = this.bounds(at);
+    return this.look.yaw >= b.left - 1e-4 && this.look.yaw <= b.right + 1e-4;
+  }
+
+  // Which hotspots' dots are behind the kept thing, seen from where the camera is. Looked at only when the view has moved.
+  hide() {
+    if (!this.blockers?.length) return;
+    const c = this.camera, view = [...c.position.toArray(), ...c.quaternion.toArray()].map((v) => v.toFixed(3)).join();
+    if (view === this.viewed) return;
+    this.viewed = view;
+    for (const dot of this.dots) {
+      if (dot.sound === this.limits.sound) continue;
+      const to = dot.point.clone().sub(c.position), far = to.length();
+      this.raycaster.set(c.position, to.normalize());
+      this.raycaster.far = far - 0.5;
+      dot.hidden = this.raycaster.intersectObjects(this.blockers, false).length > 0;
+    }
+    this.raycaster.far = Infinity;
+  }
+
   walk(forward, sideways) {
     const dir = new THREE.Vector3();
     this.camera.getWorldDirection(dir);
     dir.y = 0;
     dir.normalize();
     const right = new THREE.Vector3(-dir.z, 0, dir.x);
-    this.where.addScaledVector(dir, forward).addScaledVector(right, sideways);
+    // A step that would break a limit is tried again as its forward part alone, then its sideways part alone.
+    const step = [[forward, sideways], [forward, 0], [0, sideways]]
+      .map(([f, s]) => this.where.clone().addScaledVector(dir, f).addScaledVector(right, s))
+      .find((at) => this.allowed(at));
+    if (!step) return;
+    this.where.copy(step);
     const flat = new THREE.Vector2(this.where.x - this.home.position.x, this.where.z - this.home.position.z);
     if (flat.length() > ROAM.radius) {
       flat.setLength(ROAM.radius);
@@ -528,6 +621,7 @@ export class Stage {
   }
 
   setHover(hit) {
+    if (hit && hit.object.name !== 'dot' && !this.clickable(hit.object.userData.sound)) hit = null; // a dot always answers
     const sound = hit?.object.userData.sound ?? null;
     this.renderer.domElement.style.cursor = sound ? 'pointer' : this.world ? 'grab' : 'default';
     if (sound === this.hovered) return;
@@ -606,31 +700,30 @@ export class Stage {
       const k = s.userData.base * (1 + 0.25 * pulse + 0.4 * lit);
       s.scale.set(k, k, 1);
     });
-    // Hotspots: a steady white point with a halo that breathes and swells with
-    // its sound. While one thing is being visited, the others' dots are gone.
+    // Hotspots: a steady white point with a steady halo. While one thing is
+    // being visited, the others' dots are gone.
+    this.hide();
     for (const dot of this.dots) {
-      const level = levels[dot.sound] ?? 0, lit = this.hovered === dot.sound ? 1 : 0;
-      const breath = 0.5 + 0.5 * Math.sin(t * 2.2 + dot.phase);
-      const shown = this.awake * (dot.sound === this.zoom.sound ? 1 : Math.max(0, 1 - this.zoom.now * 2.5));
-      const core = 0.022 * (1 + 0.25 * lit), halo = 0.085 * (1 + 0.22 * breath + 1.1 * level + 0.35 * lit);
-      dot.core.scale.set(core, core, 1);
-      dot.halo.scale.set(halo, halo, 1);
+      dot.seen = (dot.seen ?? 1) + ((dot.hidden ? 0 : 1) - (dot.seen ?? 1)) * Math.min(1, dt * 10);
+      const shown = this.awake * dot.seen * (dot.sound === this.zoom.sound ? 1 : Math.max(0, 1 - this.zoom.now * 2.5));
+      dot.core.scale.set(0.022, 0.022, 1);
+      dot.halo.scale.set(0.095, 0.095, 1);
       dot.core.material.opacity = shown;
-      dot.halo.material.opacity = shown * (0.75 + 0.15 * breath + 0.1 * Math.min(1, level * 2 + lit));
-      this.glow?.level.get(dot.sound).value.set(shown * Math.min(1, 0.34 + 0.08 * breath + 0.3 * level + 0.5 * lit), shown > 0.02 ? 1 : 0, 0);
+      dot.halo.material.opacity = shown * 0.85;
+      this.glow?.level.get(dot.sound).value.set(shown * 0.4, shown > 0.02 ? 1 : 0, 0);
     }
+    // The paint itself brightens only for a moment when struck (see flash), not under the pointer or with loudness.
     this.bySound.forEach((materials, sound) => {
       const f = (this.flash.get(sound) ?? 0) * Math.exp(-dt * 6);
       this.flash.set(sound, f);
-      const v = 1 + (this.hovered === sound ? 0.22 : 0) + (levels[sound] ?? 0) * 0.25 + f;
-      materials.forEach((m) => m.color.setScalar(v));
+      materials.forEach((m) => m.color.setScalar(1 + f));
     });
 
     if (this.home && this.world) {
       const k = this.keys, step = ROAM.speed * dt;
       const f = (k.has('w') || k.has('arrowup') ? 1 : 0) - (k.has('s') || k.has('arrowdown') ? 1 : 0);
       const s = (k.has('d') || k.has('arrowright') ? 1 : 0) - (k.has('a') || k.has('arrowleft') ? 1 : 0);
-      if (f || s) this.walk(f * step, s * step);
+      if (f || s) { this.walk(f * step, s * step); this.onRoam?.(); }
       this.spot ??= this.where.clone();
       this.spot.lerp(this.where, Math.min(1, dt * 6));
       this.camera.position.copy(this.spot);
@@ -647,6 +740,8 @@ export class Stage {
         this.camera.quaternion.slerp(facing, k);
         this.camera.position.lerpVectors(this.spot, dot.point, STEP_IN * k);
       }
+      const back = this.arriving();
+      if (back) this.camera.position.addScaledVector(new THREE.Vector3(0, 0, 1).applyQuaternion(this.home.quaternion), ARRIVE.back * back);
     } else if (this.home) {
       this.drift.lerp(this.pointer, Math.min(1, dt * 2));
       this.camera.position.set(this.home.position.x + this.drift.x * 0.045, this.home.position.y + this.drift.y * 0.03, this.home.position.z);

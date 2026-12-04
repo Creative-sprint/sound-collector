@@ -166,3 +166,7 @@ At Nicole's request the wall is no longer an even scatter. The paintings that ca
 - **Crank**: `web/src/crank.js` is now the hardware session's latest (36 steps a turn, no direction, gyroscope keys). With a box, one thing heard alone also sounds only while the box is turned. `?box` on the address says a box is in use before it is heard. A small lamp shows what the box is doing.
 - **iPhone**: any touch or key turns the sound on; the page declares itself as playback so the silent switch does not mute it.
 - The Starry Night's hotspot sounds (cypress first) and music are made ready as soon as sound is on.
+
+## Update, 2026-12-04: merged with the team's UI
+
+A teammate's commit (23e875f) rebuilt the interface on the older single-painting version: shared menus, a panel with "Your sound" recording and "Add to soundscape", "Your soundscape" with rows and a timeline, a foldable Collection, "See original". At Nicole's request that UI is now the app's UI, carrying this version's features: ten paintings (`WORKS`, `more.js`), the gallery, canvas models, item scanning and the Crank Box. `web/src/main.js` is their file made per-painting (`use(key)` points the short names at a painting). Their village hotspot is back on The Starry Night. Paintings with no composed music have no timeline, recording or Collection. Mixes are no longer kept between visits (their choice).
