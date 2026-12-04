@@ -133,6 +133,38 @@ const WORKS = {
       ],
     },
   },
+  'water-lilies': {
+    // Monet's single large canvas, MoMA 712.1959. MoMA has several Monets called Water Lilies, so the title alone also counts.
+    key: 'water-lilies', moma: '80298', year: '1914–26', match: /water lil/i,
+    dots: { ripples: [0.86, 0.24], breeze: [0.45, 0.48], frog: [0.8, 0.68], dragonflies: [0.32, 0.31] },
+    reach: { ripples: 0.06, breeze: 0.08, frog: 0.06, dragonflies: 0.05 },
+    crank: 'ripples',
+    // Made in Blender from MoMA's photograph of the canvas, in the manner of MoMA's Starry Night.
+    views: [{ kind: 'canvas', label: '3D model' }],
+    canvas: ['/visuals/build/water-lilies-canvas/water-lilies.glb'],
+    voices: {
+      ripples: [
+        { v: 0, name: 'Ripples', draw: 'rings', about: 'small ripples spreading where the water moves' },
+        { v: 1, name: 'Bell drops', draw: 'dots', about: 'drops that ring like tiny bells' },
+        { v: 2, name: 'Slow lapping', draw: 'wave', about: 'water lapping slowly at the lily pads' },
+      ],
+      breeze: [
+        { v: 0, name: 'Pond breeze', draw: 'wave', about: 'a soft breeze crossing the water' },
+        { v: 1, name: 'Reed whisper', draw: 'wave', about: 'reeds whispering at the edge of the pond' },
+        { v: 2, name: 'Warm gust', draw: 'wave', about: 'a low, warm gust rolling over the surface' },
+      ],
+      frog: [
+        { v: 0, name: 'Bullfrog', draw: 'dots', about: 'a bullfrog, low and unhurried' },
+        { v: 1, name: 'Tree frog', draw: 'dots', about: 'a tree frog, two quick calls' },
+        { v: 2, name: 'Small chorus', draw: 'dots', about: 'three frogs answering one another' },
+      ],
+      dragonflies: [
+        { v: 0, name: 'Wing hum', draw: 'line', about: 'wings humming close by' },
+        { v: 1, name: 'Darting past', draw: 'wave', about: 'a dragonfly darting past and away' },
+        { v: 2, name: 'Wing shimmer', draw: 'wave', about: 'a high shimmer of many wings' },
+      ],
+    },
+  },
 };
 for (const w of Object.values(WORKS)) {
   w.art = ARTWORKS[w.key];
@@ -556,7 +588,7 @@ const gallery = new Gallery($('#gallery'), {
   // MoMA's list, with the prepared paintings shown from this project's own sharper pictures.
   tiles: LIST.map((a) => {
     const w = byMoma[a.objectID];
-    return { key: w?.key ?? a.objectID, ready: !!w, title: a.title, artist: a.artist, year: /\b(1[89]\d\d)\b/.exec(a.dated ?? '')?.[1] ?? '', aspect: a.aspect, src: w ? `${BASE}/gallery/${w.key}.jpg` : a.thumb };
+    return { key: w?.key ?? a.objectID, ready: !!w, title: a.title, artist: a.artist, year: w?.year ?? /\b(1[89]\d\d)\b/.exec(a.dated ?? '')?.[1] ?? '', aspect: a.aspect, src: w ? `${BASE}/gallery/${w.key}.jpg` : a.thumb };
   }),
   onOpen: (key) => openWork(key),
   onSoon: (tile) => toast(`${tile.title} is not ready yet. The paintings marked with a light are.`),
@@ -621,7 +653,7 @@ async function scan(image) {
       const res = await fetch(`${BASE}/api/scan`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ image }) });
       const result = await res.json();
       if (!res.ok) throw new Error(result.error ?? 'The scan did not work.');
-      found = Object.values(WORKS).find((w) => String(result.moma?.objectID) === w.moma || w.match.test(result.scan.title));
+      found = Object.values(WORKS).find((w) => String(result.moma?.objectID) === w.moma) ?? Object.values(WORKS).find((w) => w.match.test(result.scan.title));
       if (!found) throw new Error(result.scan.recognised ? `That looks like ${result.scan.title}. It is not ready yet: try the gallery.` : 'Could not tell what that is. Try again, a little closer.');
     } else {
       await wait(1300);

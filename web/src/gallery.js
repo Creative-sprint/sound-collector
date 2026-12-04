@@ -77,7 +77,9 @@ export class Gallery {
         const t = this.tiles[i];
         // Prepared paintings are shown large and sharp; the others smaller (MoMA's thumbnails are small).
         const base = (t.ready ? 250 : 150 + r() * 45) * k;
-        const w = Math.round(t.aspect >= 1 ? base : base * Math.max(0.62, t.aspect) * 1.1), h = Math.round(w / t.aspect);
+        // Upright pictures are narrower; a long, low one may be nearly as wide as its column.
+        const wide = Math.min(pitch - 16 * k, base * Math.sqrt(Math.max(1, t.aspect / 1.35)));
+        const w = Math.round(t.aspect >= 1 ? wide : base * Math.max(0.62, t.aspect) * 1.1), h = Math.round(w / t.aspect);
         const el = document.createElement('figure');
         el.className = `tile ${t.ready ? 'ready' : 'soon'}`;
         el.dataset.tile = i;

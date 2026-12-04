@@ -126,3 +126,12 @@ Nicole gave a demo walkthrough and a mock-up, and the app was rebuilt around it 
 - **The Dream**: opens as the visuals session's framed-canvas model (`visuals/build/the-dream-canvas/the-dream.glb`) in a new viewer, `web/src/scene/canvas.js`: drag to turn it, dots pinned to the canvas, a click off the model faces it forward again. MoMA has no 3D model of The Dream online, so there is one view and no switch. Seven hotspots (flute, lions, elephant, birds, lotus, moon, dreamer), three sounds each; the leaves, monkeys and snake are heard in the music only. The Gathering is rendered in every voice (`voices` in `web/tools/compose-dream.mjs`), so a choice carries into the music.
 - **Adding a painting**: sounds in `web/src/data/catalog.js`, music in `web/tools/`, then one entry in `WORKS` at the top of `web/src/main.js` (hotspot places, voices, views). The gallery marks it ready by its MoMA object number.
 - The visuals session's "Sky movement" switch (bottom left, Gamescape only) is kept.
+
+## Update, 2026-12-03 late: Water Lilies, the third painting
+
+Nicole asked the visuals session for Monet's Water Lilies (MoMA 712.1959, object 80298) as a third painting to step into; it built the framed-canvas model (`visuals/build/water-lilies-canvas/water-lilies.glb`) and the web session added the rest:
+- Four hotspots from her list: ripples, breeze, frog, dragonflies, three sounds each. Three new kinds of sound were added to `web/src/audio/synth.js` for it: `croak`, `buzz` (insect wings) and `lap` (water lapping).
+- Music (`web/tools/compose-lilies.mjs`): Reflections is the default, rendered with every sound of every hotspot; Morning at Giverny and Dusk on the Pond are in its Collection. She has not chosen among drafts for this painting as she did for the other two.
+- The picture is MoMA's own photograph, taken by the visuals session from MoMA's collection page (the API only serves a thumbnail). The other two paintings use Wikimedia Commons scans.
+- The scanner knows a painting by MoMA's object number first, then by title, because MoMA has several Monets called Water Lilies.
+- A row of pills at the top right of every painting: its 3D views, then Scan. (A hidden gallery button had been catching clicks meant for "MoMA 3D model"; fixed.)

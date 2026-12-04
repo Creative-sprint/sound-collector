@@ -734,5 +734,231 @@
     "file": "/tracks/jungle-lullaby/dreamer-music.m4a"
    }
   ]
+ },
+ {
+  "id": "reflections",
+  "title": "Reflections",
+  "maker": null,
+  "default": true,
+  "artwork": "water-lilies",
+  "voices": {
+   "breeze": {
+    "layer": "nature",
+    "count": 3,
+    "usual": 0
+   },
+   "ripples": {
+    "layer": "nature",
+    "count": 3,
+    "usual": 0
+   },
+   "frog": {
+    "layer": "nature",
+    "count": 3,
+    "usual": 0
+   },
+   "dragonflies": {
+    "layer": "nature",
+    "count": 3,
+    "usual": 0
+   }
+  },
+  "seconds": 82.14,
+  "stems": [
+   {
+    "element": "breeze",
+    "layer": "nature",
+    "variant": 0,
+    "file": "/tracks/reflections/breeze-nature@0.m4a"
+   },
+   {
+    "element": "dragonflies",
+    "layer": "nature",
+    "variant": 0,
+    "file": "/tracks/reflections/dragonflies-nature@0.m4a"
+   },
+   {
+    "element": "ripples",
+    "layer": "nature",
+    "variant": 0,
+    "file": "/tracks/reflections/ripples-nature@0.m4a"
+   },
+   {
+    "element": "frog",
+    "layer": "nature",
+    "variant": 0,
+    "file": "/tracks/reflections/frog-nature@0.m4a"
+   },
+   {
+    "element": "breeze",
+    "layer": "music",
+    "file": "/tracks/reflections/breeze-music.m4a"
+   },
+   {
+    "element": "ripples",
+    "layer": "music",
+    "file": "/tracks/reflections/ripples-music.m4a"
+   },
+   {
+    "element": "frog",
+    "layer": "music",
+    "file": "/tracks/reflections/frog-music.m4a"
+   },
+   {
+    "element": "dragonflies",
+    "layer": "music",
+    "file": "/tracks/reflections/dragonflies-music.m4a"
+   },
+   {
+    "element": "breeze",
+    "layer": "nature",
+    "variant": 1,
+    "file": "/tracks/reflections/breeze-nature@1.m4a"
+   },
+   {
+    "element": "breeze",
+    "layer": "nature",
+    "variant": 2,
+    "file": "/tracks/reflections/breeze-nature@2.m4a"
+   },
+   {
+    "element": "ripples",
+    "layer": "nature",
+    "variant": 1,
+    "file": "/tracks/reflections/ripples-nature@1.m4a"
+   },
+   {
+    "element": "ripples",
+    "layer": "nature",
+    "variant": 2,
+    "file": "/tracks/reflections/ripples-nature@2.m4a"
+   },
+   {
+    "element": "frog",
+    "layer": "nature",
+    "variant": 1,
+    "file": "/tracks/reflections/frog-nature@1.m4a"
+   },
+   {
+    "element": "frog",
+    "layer": "nature",
+    "variant": 2,
+    "file": "/tracks/reflections/frog-nature@2.m4a"
+   },
+   {
+    "element": "dragonflies",
+    "layer": "nature",
+    "variant": 1,
+    "file": "/tracks/reflections/dragonflies-nature@1.m4a"
+   },
+   {
+    "element": "dragonflies",
+    "layer": "nature",
+    "variant": 2,
+    "file": "/tracks/reflections/dragonflies-nature@2.m4a"
+   }
+  ]
+ },
+ {
+  "id": "morning-at-giverny",
+  "title": "Morning at Giverny",
+  "maker": "collected by a visitor this morning",
+  "default": false,
+  "artwork": "water-lilies",
+  "voices": null,
+  "seconds": 70.45,
+  "stems": [
+   {
+    "element": "breeze",
+    "layer": "nature",
+    "file": "/tracks/morning-at-giverny/breeze-nature.m4a"
+   },
+   {
+    "element": "dragonflies",
+    "layer": "nature",
+    "file": "/tracks/morning-at-giverny/dragonflies-nature.m4a"
+   },
+   {
+    "element": "ripples",
+    "layer": "nature",
+    "file": "/tracks/morning-at-giverny/ripples-nature.m4a"
+   },
+   {
+    "element": "frog",
+    "layer": "nature",
+    "file": "/tracks/morning-at-giverny/frog-nature.m4a"
+   },
+   {
+    "element": "breeze",
+    "layer": "music",
+    "file": "/tracks/morning-at-giverny/breeze-music.m4a"
+   },
+   {
+    "element": "ripples",
+    "layer": "music",
+    "file": "/tracks/morning-at-giverny/ripples-music.m4a"
+   },
+   {
+    "element": "frog",
+    "layer": "music",
+    "file": "/tracks/morning-at-giverny/frog-music.m4a"
+   },
+   {
+    "element": "dragonflies",
+    "layer": "music",
+    "file": "/tracks/morning-at-giverny/dragonflies-music.m4a"
+   }
+  ]
+ },
+ {
+  "id": "dusk-on-the-pond",
+  "title": "Dusk on the Pond",
+  "maker": "collected by a visitor yesterday",
+  "default": false,
+  "artwork": "water-lilies",
+  "voices": null,
+  "seconds": 77,
+  "stems": [
+   {
+    "element": "breeze",
+    "layer": "nature",
+    "file": "/tracks/dusk-on-the-pond/breeze-nature.m4a"
+   },
+   {
+    "element": "dragonflies",
+    "layer": "nature",
+    "file": "/tracks/dusk-on-the-pond/dragonflies-nature.m4a"
+   },
+   {
+    "element": "ripples",
+    "layer": "nature",
+    "file": "/tracks/dusk-on-the-pond/ripples-nature.m4a"
+   },
+   {
+    "element": "frog",
+    "layer": "nature",
+    "file": "/tracks/dusk-on-the-pond/frog-nature.m4a"
+   },
+   {
+    "element": "breeze",
+    "layer": "music",
+    "file": "/tracks/dusk-on-the-pond/breeze-music.m4a"
+   },
+   {
+    "element": "frog",
+    "layer": "music",
+    "file": "/tracks/dusk-on-the-pond/frog-music.m4a"
+   },
+   {
+    "element": "dragonflies",
+    "layer": "music",
+    "file": "/tracks/dusk-on-the-pond/dragonflies-music.m4a"
+   },
+   {
+    "element": "ripples",
+    "layer": "music",
+    "file": "/tracks/dusk-on-the-pond/ripples-music.m4a"
+   }
+  ]
  }
 ]

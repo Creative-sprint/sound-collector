@@ -45,12 +45,21 @@ function serveVisuals() {
         fs.mkdirSync(path.dirname(path.join(out, rel)), { recursive: true });
         fs.copyFileSync(from, path.join(out, rel));
       };
-      for (const dir of ['exports', 'build/starry-night-world', 'build/the-dream-canvas', 'source']) {
+      // Scene files: approved exports, the Starry Night world, and every framed-canvas model.
+      const builds = fs.existsSync(path.join(visualsRoot, 'build')) ? fs.readdirSync(path.join(visualsRoot, 'build')).filter((d) => d === 'starry-night-world' || d.endsWith('-canvas')).map((d) => `build/${d}`) : [];
+      for (const dir of ['exports', ...builds]) {
         const full = path.join(visualsRoot, dir);
         if (!fs.existsSync(full)) continue;
-        // Scene files everywhere; pictures only from the folder of source photographs.
-        for (const name of fs.readdirSync(full)) if (path.extname(name) === '.glb' || (dir === 'source' && path.extname(name) === '.jpg')) copy(path.join(dir, name));
+        for (const name of fs.readdirSync(full)) if (path.extname(name) === '.glb') copy(path.join(dir, name));
       }
+      // The photographs the flat views fall back on: everything under source/, one folder deep.
+      const photos = (dir) => {
+        for (const entry of fs.readdirSync(path.join(visualsRoot, dir), { withFileTypes: true })) {
+          if (entry.isDirectory() && dir === 'source') photos(path.join(dir, entry.name));
+          else if (path.extname(entry.name) === '.jpg') copy(path.join(dir, entry.name));
+        }
+      };
+      if (fs.existsSync(path.join(visualsRoot, 'source'))) photos('source');
     },
   };
 }

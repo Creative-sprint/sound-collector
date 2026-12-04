@@ -187,6 +187,53 @@ export const ARTWORKS = {
       },
     ],
   },
+  'water-lilies': {
+    id: 'water-lilies',
+    short: 'Water Lilies',
+    moma: moma['water-lilies'],
+    scene: [],
+    flat: { src: '/visuals/source/water-lilies/water-lilies_moma_2000.jpg', crop: [0, 0, 1, 1] },
+    intro: 'Monet made this pond himself, at Giverny, and spent his last decades painting it. There is no bank and no horizon here: only the water, what floats on it, and the sky it reflects.',
+    // The recipes below are repeated in tools/compose-lilies.mjs, which renders the music: keep the two in step.
+    sounds: [
+      {
+        id: 'water-lilies.breeze', label: 'Breeze on the water', role: 'bed', kind: 'loop', at: [0.45, 0.48], spots: [[0.45, 0.48, 0.08]],
+        note: 'The pale mass in the middle is a cloud, seen upside down in the pond.',
+        variants: [
+          { name: 'A soft breeze crossing the water', picks: 300, make: ['wind', { bands: [[520, 150, 1, 0, 0.7, 0.9], [260, 100, 2, 2, 0.5, 1.1]], seed: 23 }] },
+          { name: 'Reeds whispering at the edge', picks: 200, make: ['rustle', { f: 4200, q: 0.6, gusts: 2, flutter: 6, floor: 0.06, seed: 71 }] },
+          { name: 'A low, warm gust', picks: 140, make: ['wind', { bands: [[220, 120, 1, 0, 1, 1.2], [500, 250, 2, 2, 0.4, 1.4]], seed: 72 }] },
+        ],
+      },
+      {
+        id: 'water-lilies.ripples', trim: 1.3, label: 'Ripples', role: 'texture', kind: 'shot', at: [0.86, 0.24], base: D * 2, spots: [[0.86, 0.24, 0.06]],
+        note: 'Thin strokes of light lie where the open water moves.',
+        variants: [
+          { name: 'Small ripples spreading', picks: 310, make: ['drip', { base: D * 2 }] },
+          { name: 'Drops that ring like tiny bells', picks: 190, make: ['chime', { base: D * 2, parts: [[1, 0.5, 0.9], [3.2, 0.15, 0.3]] }] },
+          { name: 'Water lapping at the lily pads', picks: 150, make: ['lap', {}] },
+        ],
+      },
+      {
+        id: 'water-lilies.frog', label: 'A frog among the pads', role: 'punctuation', kind: 'shot', at: [0.8, 0.68], spots: [[0.8, 0.68, 0.06]],
+        note: 'No frog is painted. This is the thickest raft of lily pads, where one would sit.',
+        variants: [
+          { name: 'A bullfrog, low and unhurried', picks: 280, make: ['croak', {}] },
+          { name: 'A tree frog, two quick calls', picks: 210, make: ['croak', { f: 1150, rate: 62, len: 0.16, calls: [[0, 1, 1], [0.3, 1.04, 0.9]], drop: 0.04 }] },
+          { name: 'Three frogs answering one another', picks: 130, make: ['croak', { f: 240, rate: 34, len: 0.42, calls: [[0, 1, 1], [0.55, 1.5, 0.7], [1.05, 0.8, 0.9]] }] },
+        ],
+      },
+      {
+        id: 'water-lilies.dragonflies', trim: 1.6, label: 'Dragonflies', role: 'bed', kind: 'loop', at: [0.32, 0.31], spots: [[0.32, 0.31, 0.05]],
+        note: 'Red blossoms, left of centre: the kind of place dragonflies hover over.',
+        variants: [
+          { name: 'Wings humming close by', picks: 260, make: ['buzz', {}] },
+          { name: 'A dragonfly darting past', picks: 200, make: ['buzz', { f: 210, flutter: 37, dart: 1, seed: 17 }] },
+          { name: 'A high shimmer of many wings', picks: 120, make: ['cicada', { f: 6200, am: 62, seed: 81 }] },
+        ],
+      },
+    ],
+  },
 };
 
 // When the site is hosted in a folder, file addresses start with that folder.

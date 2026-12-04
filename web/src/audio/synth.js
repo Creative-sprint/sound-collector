@@ -382,6 +382,56 @@ const GEN = {
     for (let i = 0; i < d.length; i++) d[i] *= ring(i / SR, 0.15, 1);
     return { chs: [edges(d)], peak: 0.35 };
   },
+
+  // A frog: a rough low tone chopped into quick pulses, which is what makes it
+  // a croak and not a note. calls: [when, pitch as a multiple of f, loudness].
+  croak({ f = 190, rate = 38, len = 0.5, calls = [[0, 1, 1]], drop = 0.12 }) {
+    const last = calls[calls.length - 1];
+    const d = samples(last[0] + len + 0.15);
+    calls.forEach(([at, ratio = 1, amp = 1]) => {
+      const mouth = new Filter('bandpass', f * ratio * 3.2, 2.5), throat = new Filter('bandpass', f * ratio * 1.1, 1.5);
+      const n = Math.floor(len * SR), start = Math.floor(at * SR);
+      let ph = 0;
+      for (let i = 0; i < n; i++) {
+        const t = i / SR, u = t / len;
+        ph += (TAU * f * ratio * (1 - drop * u)) / SR;
+        const pulse = Math.pow(0.5 + 0.5 * Math.cos(TAU * rate * t), 2.5);
+        const x = saw(ph, 14) * pulse * Math.min(1, t / 0.02) * Math.pow(1 - u, 0.6);
+        d[start + i] += (mouth.run(x) + 0.7 * throat.run(x)) * amp;
+      }
+    });
+    return { chs: [edges(d)], peak: 0.5 };
+  },
+
+  // Insect wings: a rough low tone that flutters, drifting nearer and further
+  // off. With `dart`, it passes by quickly, three times in the loop.
+  buzz({ f = 165, flutter = 31, dart = 0, seed = 15 }) {
+    const L = BAR * 2, X = 0.5;
+    const chs = [0, 1].map((ch) => {
+      const d = samples(L + X), air = new Filter('bandpass', f * 9, 1.2).all(white(L + X, seed + ch));
+      const soften = new Filter('lowpass', 2600, 0.7);
+      let ph = 0;
+      for (let i = 0; i < d.length; i++) {
+        const t = i / SR, turn = (TAU * t) / L;
+        const near = dart ? Math.pow(0.5 + 0.5 * Math.sin(3 * turn + ch * 0.9), 6) : 0.45 + 0.55 * (0.5 + 0.5 * Math.sin(2 * turn + ch * 1.3));
+        ph += (TAU * f * (1 + (dart ? 0.08 : 0.02) * Math.sin(3 * turn + ch * 0.9 + 1.2))) / SR;
+        const wing = 0.55 + 0.45 * Math.sin(TAU * flutter * t);
+        d[i] = soften.run((saw(ph, 18) + air[i] * 0.5) * wing) * near;
+      }
+      return loopify(d, L, X);
+    });
+    return { chs: norm(chs, 0.3), loop: true };
+  },
+
+  // Water lapping at an edge: a wash that rises and falls once, with a soft low slap at the start.
+  lap({ f = 700, len = 1.8, seed = 16 }) {
+    const d = samples(len), wash = new Filter('bandpass', f, 0.7).all(pink(len, seed)), deep = new Filter('lowpass', 240).all(white(len, seed + 1));
+    for (let i = 0; i < d.length; i++) {
+      const u = i / d.length;
+      d[i] = (wash[i] * 3 + deep[i] * 0.6 * Math.exp(-u * 9)) * Math.pow(Math.sin(Math.PI * Math.pow(u, 0.6)), 1.6);
+    }
+    return { chs: [edges(d, 0.02)], peak: 0.45 };
+  },
 };
 
 // Make one sound from a recipe: [generator name, settings].

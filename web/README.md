@@ -34,4 +34,4 @@ The album, the popularity counts and passed-on symphonies are kept in the browse
 - `src/main.js`: `WORKS` at the top describes each prepared painting (hotspot places, the three sounds for each, its 3D views). The rest of the file is the flow: scanner, gallery, inside a painting.
 - `src/gallery.js`: the draggable wall of artworks. Its list is `src/data/gallery.json`, rebuilt with `node tools/gallery.mjs` (needs `MOMA_API_TOKEN` in `.env`).
 - `src/scene/stage.js` (a Blender world), `src/scene/canvas.js` (a framed canvas model in this project), `src/scene/moma3d.js` (MoMA's own model through Sketchfab's viewer), `src/scene/flat.js` (the plain image, used only when a 3D picture cannot be had).
-- `tools/compose.mjs` and `tools/compose-dream.mjs` render each default piece in every voice of every hotspot.
+- `tools/compose.mjs` (The Starry Night), `tools/compose-dream.mjs` (The Dream) and `tools/compose-lilies.mjs` (Water Lilies) render each painting's music, the default piece in every voice of every hotspot.
