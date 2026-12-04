@@ -438,3 +438,18 @@ body.browsing #toast { background: #15171c; color: #fff; top: auto; bottom: 1.6r
 #scanmode { position: absolute; top: max(0.9rem, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); margin: 0; z-index: 2; }
 @media (max-width: 700px) { #scanmode { top: calc(max(1.1rem, env(safe-area-inset-top)) + 2rem); } }
 #rescan svg { flex: none; }
+
+/* The hand-crank switch: like the sky-movement one, just above it. Its knob glows while the box is turning. */
+#crank { position: absolute; left: max(1.6rem, env(safe-area-inset-left)); bottom: max(1.4rem, env(safe-area-inset-bottom)); z-index: 6; display: flex; align-items: center; gap: 0.6em; padding: 0.42em 1em 0.42em 0.5em; border-radius: 999px; background: var(--glass); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); font-size: 0.84rem; color: rgba(255, 255, 255, 0.78); white-space: nowrap; transition: opacity 0.8s, color 0.2s; }
+#crank i { position: relative; width: 2.1em; height: 1.2em; border-radius: 999px; background: rgba(255, 255, 255, 0.22); transition: background 0.2s; }
+#crank i::after { content: ''; position: absolute; top: 0.15em; left: 0.15em; width: 0.9em; height: 0.9em; border-radius: 50%; background: #fff; transition: transform 0.2s; }
+#crank.on { color: #fff; }
+#crank.on i { background: rgba(255, 255, 255, 0.7); }
+#crank.on i::after { transform: translateX(0.9em); background: #1d2b52; }
+#crank:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+#crank { bottom: calc(max(1.4rem, env(safe-area-inset-bottom)) + 2.5rem); }
+body.no-world #crank, body.view-moma #crank, body.scanning #crank { bottom: max(1.4rem, env(safe-area-inset-bottom)); }
+body.browsing #crank { opacity: 0; pointer-events: none; }
+#crank.cranking i::after { box-shadow: 0 0 8px 4px rgba(255, 231, 163, 0.9); background: #ffe7a3; }
+#crank small { opacity: 0.7; margin-left: 0.3em; }
+#box { display: none !important; }

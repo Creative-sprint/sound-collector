@@ -238,7 +238,8 @@ const scape = new Scape(engine);
 const crankBox = createCrank();   // hears the Crank Box's keys: ] as it moves, \\ when it stops, ' and ; from its gyroscope
 // Adding ?box to the address says a Crank Box is in use before it has been heard, so nothing plays until it moves.
 const BOXED = new URLSearchParams(location.search).has('box');
-const boxed = () => BOXED || crankBox.present;
+// The "Hand crank" switch: off, the box is ignored and everything plays by itself.
+const boxed = () => state.crank && (BOXED || crankBox.present);
 const sets = {};                  // what has been made ready for each painting: its 3D pictures and its songs
 const recs = {};                  // painting -> the visitor's own recordings there
 const pool = [];                  // the soundscapes added to the collection on this visit
@@ -263,6 +264,7 @@ const state = {
   song: 'mine',                   // what is playing: 'mine' or a collection entry's id
   songs: [],
   hover: null,
+  crank: load('sc.crank', true),  // the hand crank plays what is heard (once a Crank Box has been heard)
   wind: load('sc.wind2', false),    // the world's own movement (the sky in the wind): on, or held still
 };
 // Nothing of a soundscape is kept from one visit to the next: on stepping in, it is always the whole piece, playing.
@@ -1176,6 +1178,17 @@ function setWind(on, atOnce = false) {
 }
 $('#wind').addEventListener('click', () => setWind(!state.wind));
 setWind(state.wind, true);
+// The switch for the hand crank. Off, a thing being heard alone starts playing by itself again.
+function setCrank(on) {
+  state.crank = on;
+  save('sc.crank', on);
+  $('#crank').classList.toggle('on', on);
+  $('#crank').setAttribute('aria-checked', String(on));
+  if (!on && state.phase === 'in' && state.alone && !state.speaking) scape.start();
+  if (!on && prompting) { prompting = false; coach(''); }
+}
+$('#crank').addEventListener('click', () => setCrank(!state.crank));
+setCrank(state.crank);
 
 // While one thing is being visited, a click on it again, or anywhere else, goes back to the whole painting.
 function onTap(sound) {
@@ -1552,6 +1565,8 @@ function frame(now) {
     else if (scape.on) scape.stop(box ? 0.3 : 0.9);
   }
   // One thing heard alone is the crank's to play as well: it sounds while the box is turned.
+  // Faster turning, faster sound: running sounds (leaves, wind) speed up, struck ones (bells) come sooner.
+  scape.rate = box ? turning || 1 : 1;
   if (box && state.phase === 'in' && state.alone && !state.speaking) { if (turning) scape.start(); else if (scape.on) scape.stop(0.3); }
   if (prompting && turning) { prompting = false; coach(''); }
   showBox(box);
@@ -1574,6 +1589,7 @@ function showBox(box) {
   boxMood = mood;
   $('#box').hidden = !mood;
   $('#box').className = mood ?? '';
+  $('#crank').classList.toggle('cranking', mood === 'cranking');
   $('#box span').textContent = { cranking: 'Crank Box · turning', handled: 'Crank Box · in hand', resting: 'Crank Box · still', unheard: 'Crank Box · not heard yet' }[mood] ?? '';
 }
 
