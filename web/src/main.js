@@ -1300,7 +1300,10 @@ async function openWork(key, { alone = null } = {}) {
 function leave() {
   if (state.phase !== 'in') return;
   stepBack(); hearAll(); endVoice(); coach(''); hint('');
-  scape.stop();
+  scape.stop(0.2);
+  player.halt(0.15);
+  engine.stopAll();                      // a bell still ringing, a recording, anything at all
+  for (const el of Object.keys(recordings)) silence(el);
   state.phase = 'out';
   showPanels();
 }
@@ -1579,6 +1582,7 @@ function frame(now) {
   if (box && state.phase === 'in' && state.alone && !state.speaking) { if (turning) scape.start(); else if (scape.on) scape.stop(0.3); }
   if (prompting && turning) { prompting = false; coach(''); }
   showBox(box);
+  gate();
   player.tick();
   scape.tick();
   playVoices();
@@ -1588,6 +1592,19 @@ function frame(now) {
   if (state.alone) drawPictures(engine.levels()[id(state.alone)] ?? 0, dt);
   if (state.tab === 'collection') $('#collection').style.setProperty('--level', Math.min(1, Math.max(0, ...Object.values(levels)) * 1.3).toFixed(3));
   requestAnimationFrame(frame);
+}
+
+// The last word on silence: outside a painting (the scanner, the gallery) the whole output is shut, so nothing
+// that is still ringing, echoing or late to stop can be heard there. Inside one it is open.
+let gateWas = null;
+function gate() {
+  if (!engine.master) return;
+  const open = state.phase === 'in';
+  if (open === gateWas) return;
+  gateWas = open;
+  const g = engine.master.gain, now = engine.ctx.currentTime;
+  g.cancelScheduledValues(now);
+  g.setTargetAtTime(open ? 0.9 : 0, now, open ? 0.05 : 0.04);
 }
 
 // The Crank Box's lamp: whether a box has been heard, and what it is doing.
