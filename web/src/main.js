@@ -263,7 +263,7 @@ const state = {
   song: 'mine',                   // what is playing: 'mine' or a collection entry's id
   songs: [],
   hover: null,
-  wind: load('sc.wind', true),    // the world's own movement (the sky in the wind): on, or held still
+  wind: load('sc.wind2', false),    // the world's own movement (the sky in the wind): on, or held still
 };
 // Nothing of a soundscape is kept from one visit to the next: on stepping in, it is always the whole piece, playing.
 for (const w of Object.values(WORKS)) {
@@ -1169,7 +1169,7 @@ function showStage() {
 // The switch for the world's own movement (the sky in the wind). Off, it is the still painting.
 function setWind(on, atOnce = false) {
   state.wind = on;
-  save('sc.wind', on);
+  save('sc.wind2', on);
   $('#wind').classList.toggle('on', on);
   $('#wind').setAttribute('aria-checked', String(on));
   for (const s of Object.values(sets)) s.stages.world?.setMotion(on, atOnce);
