@@ -124,6 +124,8 @@ export class CanvasStage {
       // Far enough back that the frame fits, with room above for the page's own bar.
       const size = this.whole.getSize(new THREE.Vector3()), half = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
       this.far = Math.max(size.y / 2 / half, size.x / 2 / (half * this.camera.aspect)) * 1.16;
+      // How near a visit comes: a step in from there, but for a very long canvas, near enough that its height fills the view.
+      this.near = Math.min(this.far * (1 - STEP_IN), (size.y / 2 / half) * 1.25);
     }
   }
 
@@ -167,7 +169,7 @@ export class CanvasStage {
     // Visiting a hotspot: look at it, come closer, and straighten up to face it.
     const k = dot ? z.now * z.now * (3 - 2 * z.now) : 0;
     const target = dot ? this.centre.clone().lerp(dot.point, k) : this.centre;
-    const yaw = t.yaw * (1 - 0.7 * k), pitch = t.pitch * (1 - 0.7 * k), far = this.far * (1 - STEP_IN * k);
+    const yaw = t.yaw * (1 - 0.7 * k), pitch = t.pitch * (1 - 0.7 * k), far = this.far + (this.near - this.far) * k;
     this.camera.position.set(target.x + far * Math.sin(yaw) * Math.cos(pitch), target.y + far * Math.sin(pitch), target.z + far * Math.cos(yaw) * Math.cos(pitch));
     this.camera.lookAt(target);
     this.renderer.render(this.scene, this.camera);

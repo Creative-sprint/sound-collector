@@ -340,5 +340,14 @@
   "onView": false,
   "aspect": 1.423,
   "thumb": "https://api.moma.org/Images/Size1/Images/1642_1940_CCCR.jpg"
+ },
+ {
+  "objectID": "80220",
+  "title": "Water Lilies",
+  "artist": "Claude Monet",
+  "dated": "1914-26",
+  "onView": true,
+  "aspect": 6.38,
+  "thumb": "https://api.moma.org/Images/Size1/Images/666_1959_a-c_CCCR.jpg"
  }
 ]

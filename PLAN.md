@@ -135,3 +135,11 @@ Nicole asked the visuals session for Monet's Water Lilies (MoMA 712.1959, object
 - The picture is MoMA's own photograph, taken by the visuals session from MoMA's collection page (the API only serves a thumbnail). The other two paintings use Wikimedia Commons scans.
 - The scanner knows a painting by MoMA's object number first, then by title, because MoMA has several Monets called Water Lilies.
 - A row of pills at the top right of every painting: its 3D views, then Scan. (A hidden gallery button had been catching clicks meant for "MoMA 3D model"; fixed.)
+
+## Update, 2026-12-03 night: the three-panel Water Lilies (waiting on its picture)
+
+Nicole asked for Monet's other Water Lilies, the three panels (MoMA 666.1959.a-c, object 80220), as a framed 3D canvas and a gallery item, with the picture exactly as on MoMA's website.
+- Done: it is on the gallery wall from the API record (a long tile across two columns, "Coming soon"); the wall now lets very long paintings lie across two columns; the canvas viewer steps in far enough on a very long canvas; a painting can share another's sounds and music (`sounds:` in `WORKS`); `visuals/scripts/wl3_canvas.py` builds its model with the visuals session's `canvas_common.py`.
+- Blocked: the picture. The API serves only a 192-pixel thumbnail, and MoMA's website answers scripts with a bot check, which was not worked around. Nicole needs to save the picture from the page into `visuals/source/water-lilies-triptych/`. Then: run the Blender script, add the `WORKS` entry (hotspots chosen from the picture), make its gallery picture.
+- `web/tools/gallery.mjs` now only adds to the gallery list (works named in `ALSO`); `--fresh` re-chooses everything, which reshuffles the wall.
+- The visuals session has also built a canvas model of Monet's Agapanthus (object 79922) at her request; no sounds or gallery entry were asked for.

@@ -60,63 +60,78 @@ export class Gallery {
   build() {
     const vw = this.root.clientWidth, vh = this.root.clientHeight, r = rand(7);
     const small = Math.min(vw, vh) < 560, k = small ? 0.62 : 1;
-    const pitch = Math.round(310 * k), cols = Math.max(6, Math.ceil(vw / pitch) + 2);
+    const pitch = Math.round(310 * k), cols = Math.max(7, Math.ceil(vw / pitch) + 3);
     const ready = this.tiles.map((t, i) => (t.ready ? i : -1)).filter((i) => i >= 0);
     const rest = this.tiles.map((t, i) => (t.ready ? -1 : i)).filter((i) => i >= 0);
-    // The prepared paintings go near the middle of the first screen, and again half a wall away.
+    // A very long, low picture (a painting in three panels, say) lies across two columns.
+    const spans = (i) => this.tiles[i].aspect > 4;
+    // The prepared paintings go near the middle of the first screen: the usual ones side by side in the
+    // second row, the very long ones beneath them. The usual ones come round again half a wall away.
     const mid = Math.floor(vw / pitch / 2);
     const fixed = new Map();
-    ready.forEach((i, n) => { fixed.set(`${wrap(mid - 1 + n, cols)}:1`, i); fixed.set(`${wrap(mid - 1 + n + Math.floor(cols / 2), cols)}:${n % 2 ? 0 : 2}`, i); });
+    ready.filter((i) => !spans(i)).forEach((i, n) => { fixed.set(`${wrap(mid - 1 + n, cols)}:1`, i); fixed.set(`${wrap(mid - 1 + n + Math.floor(cols / 2), cols)}:${n % 2 ? 0 : 2}`, i); });
+    ready.filter(spans).forEach((i, n) => fixed.set(`${wrap(mid - 1 + 2 * n, cols)}:2`, i));
+    const used = new Set(fixed.values());
+    const queue = rest.filter((i) => !used.has(i));
     let next = 0, first = null;
-    this.cols = [];
+    // Every column is filled from the top; `foot` is how far down each has got. The columns start at
+    // different heights, and all are made to come round after the same distance.
+    const foot = Array.from({ length: cols }, () => Math.round(r() * 260 * k)), rows = Array(cols).fill(0);
+    this.items = [];
     this.wall.innerHTML = '';
-    for (let c = 0; c < cols; c++) {
-      const col = { x: c * pitch, off: Math.round(r() * 260 * k), height: 0, items: [] };
-      for (let row = 0; col.height < vh + 520 * k || row < 4; row++) {
-        const i = fixed.get(`${c}:${row}`) ?? rest[next++ % rest.length];
-        const t = this.tiles[i];
-        // Prepared paintings are shown large and sharp; the others smaller (MoMA's thumbnails are small).
-        const base = (t.ready ? 250 : 150 + r() * 45) * k;
-        // Upright pictures are narrower; a long, low one may be nearly as wide as its column.
-        const wide = Math.min(pitch - 16 * k, base * Math.sqrt(Math.max(1, t.aspect / 1.35)));
-        const w = Math.round(t.aspect >= 1 ? wide : base * Math.max(0.62, t.aspect) * 1.1), h = Math.round(w / t.aspect);
-        const el = document.createElement('figure');
-        el.className = `tile ${t.ready ? 'ready' : 'soon'}`;
-        el.dataset.tile = i;
-        el.style.width = `${w}px`;
-        el.innerHTML = `<div class="pic" style="height:${h}px"><img src="${esc(t.src)}" alt="${esc(t.title)}" draggable="false" loading="lazy" /></div>
-          <figcaption><b>${esc(t.title)}</b><span>${esc(t.artist)}${t.year ? `, ${esc(t.year)}` : ''}</span><em>${t.ready ? 'Step inside' : 'Coming soon'}</em></figcaption>`;
-        this.wall.appendChild(el);
-        col.items.push({ el, x: Math.round((pitch - w) / 2), y: col.height, h });
-        if (t.ready && c === wrap(mid - 1, cols) && row === 1) first = { y: col.height + col.off, h };
-        col.height += h + Math.round((92 + r() * 40) * k);
-      }
-      this.cols.push(col);
+    const tall = vh + 560 * k;
+    for (;;) {
+      // Add to whichever column has got least far.
+      let c = 0;
+      for (let j = 1; j < cols; j++) if (foot[j] < foot[c]) c = j;
+      if (foot[c] >= tall && rows[c] >= 4) break;
+      const i = fixed.get(`${c}:${rows[c]}`) ?? queue[next++ % queue.length];
+      const t = this.tiles[i], c2 = wrap(c + 1, cols), across = spans(i);
+      // Prepared paintings are shown large and sharp; the others smaller (MoMA's thumbnails are small).
+      const base = (t.ready ? 250 : 150 + r() * 45) * k;
+      // Upright pictures are narrower; a long, low one may be nearly as wide as its column, or two columns if it lies across them.
+      const room = (across ? 2 * pitch : pitch) - 16 * k;
+      const w = Math.round(t.aspect >= 1 ? Math.min(room, base * Math.sqrt(Math.max(1, t.aspect / 1.35))) : base * Math.max(0.62, t.aspect) * 1.1), h = Math.round(w / t.aspect);
+      const y = across ? Math.max(foot[c], foot[c2]) : foot[c];
+      const el = document.createElement('figure');
+      el.className = `tile ${t.ready ? 'ready' : 'soon'}`;
+      el.dataset.tile = i;
+      el.style.width = `${w}px`;
+      el.innerHTML = `<div class="pic" style="height:${h}px"><img src="${esc(t.src)}" alt="${esc(t.title)}" draggable="false" loading="lazy" /></div>
+        <figcaption><b>${esc(t.title)}</b><span>${esc(t.artist)}${t.year ? `, ${esc(t.year)}` : ''}</span><em>${t.ready ? 'Step inside' : 'Coming soon'}</em></figcaption>`;
+      this.wall.appendChild(el);
+      this.items.push({ el, col: c, x: Math.round(((across ? 2 * pitch : pitch) - w) / 2), y, h });
+      if (t.ready && !across && c === wrap(mid - 1, cols) && rows[c] === 1) first = { y, h };
+      const after = y + h + Math.round((92 + r() * 40) * k);
+      foot[c] = after;
+      rows[c]++;
+      if (across) { foot[c2] = after; rows[c2]++; }
     }
     this.pitch = pitch;
     this.width = cols * pitch;
+    this.height = Math.max(...foot);
     this.pad = Math.round(460 * k);   // room for the tallest picture to slide fully off before it comes round
+    this.cols = cols;
     // Start with the prepared paintings either side of the middle of the screen, a little above centre.
-    this.at = { x: Math.round(vw / 2 - mid * pitch), y: Math.round(first ? vh * 0.46 - first.h / 2 - first.y : 0) };
+    this.at = { x: Math.round(vw / 2 - mid * pitch), y: Math.round(first ? vh * 0.42 - first.h / 2 - first.y : 0) };
     this.place();
   }
 
   place() {
     const vh = this.root.clientHeight;
-    for (const col of this.cols) {
-      const x = wrap(col.x + this.at.x + this.pitch, this.width) - this.pitch;
-      for (const it of col.items) {
-        const y = wrap(it.y + col.off + this.at.y + this.pad, col.height) - this.pad;
-        it.el.style.transform = `translate3d(${x + it.x}px, ${y}px, 0)`;
-        it.el.style.visibility = y > vh + 40 || y + it.h < -80 ? 'hidden' : '';
-      }
+    for (const it of this.items) {
+      // Two columns' room is kept off-screen on the left, so a picture lying across two columns never shows half-wrapped.
+      const x = wrap(it.col * this.pitch + this.at.x + 2 * this.pitch, this.width) - 2 * this.pitch;
+      const y = wrap(it.y + this.at.y + this.pad, this.height) - this.pad;
+      it.el.style.transform = `translate3d(${x + it.x}px, ${y}px, 0)`;
+      it.el.style.visibility = y > vh + 40 || y + it.h < -80 ? 'hidden' : '';
     }
   }
 
   show() {
     this.shown = true;
     this.root.classList.add('on');
-    if (!this.cols) this.build();
+    if (!this.items) this.build();
     let last = performance.now();
     const step = (now) => {
       if (!this.shown) return;

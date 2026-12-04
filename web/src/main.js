@@ -41,6 +41,8 @@ const small = () => Math.min(innerWidth, innerHeight) < 600;
 //   crank    what the crank steps towards unless something else is chosen
 //   views    the 3D pictures of it, first one first: world (a Blender world to stand in),
 //            canvas (the framed canvas as an object, a file in this project), moma (MoMA's own model, on Sketchfab)
+//   sounds   (optional) the key of another painting whose sounds and music this one shares: its own
+//            hotspots, model and choices, the same things to hear
 //   voices   the three sounds on offer for each hotspot, the first being the default. `v` is the sound's
 //            number in the catalog's shortlist, which is also the number of the matching recording in the
 //            music. `draw` is the moving picture beside it, from the animation legend: wave (wind and the
@@ -167,7 +169,9 @@ const WORKS = {
   },
 };
 for (const w of Object.values(WORKS)) {
-  w.art = ARTWORKS[w.key];
+  w.ns = w.sounds ?? w.key;                                    // whose sounds and music it uses
+  w.art = { ...ARTWORKS[w.ns], ...(w.sounds ? { short: w.short, moma: { ...ARTWORKS[w.ns].moma, ...w.record }, flat: w.flat ?? ARTWORKS[w.ns].flat } : {}) };
+  w.voices ??= WORKS[w.ns].voices;
   w.elements = w.art.sounds.map((s) => s.id.split('.')[1]);   // everything heard in its music
   w.hot = Object.keys(w.dots);                                 // the things with a hotspot
 }
@@ -196,7 +200,7 @@ for (const w of Object.values(WORKS)) {
   for (const e of w.elements) state.mix[w.key][e] = { pick: 0, gain: 0.8, ...state.mix[w.key][e] };
 }
 
-const id = (element) => `${work.key}.${element}`;
+const id = (element) => `${work.ns}.${element}`;
 const mixOf = (e) => state.mix[work.key][e];
 const voiceOf = (e, w = work) => w.voices[e]?.[state.mix[w.key][e].pick] ?? { v: 0 };
 // The band as the audio code wants it.
@@ -356,12 +360,12 @@ function drawPictures(level, dt) {
 // ---------- the collection: what other visitors made from this painting ----------
 
 async function buildSongs(s) {
-  const w = WORKS[s.key], tracks = (await player.list()).filter((t) => t.artwork === w.key);
+  const w = WORKS[s.key], tracks = (await player.list()).filter((t) => t.artwork === w.ns);
   s.home = tracks.find((t) => t.default);
-  const everyone = w.elements.map((e) => ({ sound: `${w.key}.${e}`, variant: w.voices[e]?.[0].v ?? 0, gain: 0.8, muted: false, solo: false }));
+  const everyone = w.elements.map((e) => ({ sound: `${w.ns}.${e}`, variant: w.voices[e]?.[0].v ?? 0, gain: 0.8, muted: false, solo: false }));
   s.songs = [
     ...tracks.filter((t) => !t.default).map((t) => ({ id: t.id, title: t.title, maker: t.maker, base: t.id, players: everyone })),
-    ...load('sc.pool', []).filter((t) => t.players?.every((p) => SOUNDS[p.sound]?.artwork === w.key)).map((t, i) => ({
+    ...load('sc.pool', []).filter((t) => t.players?.every((p) => SOUNDS[p.sound]?.artwork === w.ns)).map((t, i) => ({
       id: `pool-${i}`, title: t.title, maker: t.maker, base: t.base ?? s.home.id,
       players: t.players.map((p) => ({ variant: 0, gain: 0.8, muted: false, solo: false, ...p })),
     })),
@@ -406,7 +410,7 @@ const stageOpts = {
   onWheel: (dy) => crank(-dy * 0.0016),
 };
 // The hotspots of a painting, as its flat 3D pictures want them: { sound: [across, down, reach] }.
-const spotsOf = (w) => Object.fromEntries(w.hot.map((e) => [`${w.key}.${e}`, [...w.dots[e], w.reach[e]]]));
+const spotsOf = (w) => Object.fromEntries(w.hot.map((e) => [`${w.ns}.${e}`, [...w.dots[e], w.reach[e]]]));
 
 // Make a painting's first 3D picture ready. (MoMA's own model, where there is one, is fetched separately.)
 async function buildStages(s) {
@@ -414,7 +418,7 @@ async function buildStages(s) {
   if (first === 'world') {
     const world = new Stage(box(w.key, 'world'), stageOpts);
     if (await world.load(w.art.scene)) {
-      world.placeDots(Object.fromEntries(w.hot.map((e) => [`${w.key}.${e}`, w.dots[e]])));
+      world.placeDots(Object.fromEntries(w.hot.map((e) => [`${w.ns}.${e}`, w.dots[e]])));
       world.setMotion(state.wind, true);
       s.stages.world = world;
     } else world.dispose();
@@ -431,7 +435,7 @@ async function buildStages(s) {
 async function flatFor(s) {
   if (s.stages.flat) return;
   const w = WORKS[s.key], [u0, v0, u1, v1] = w.art.flat.crop, flat = new FlatStage(box(w.key, 'flat'), stageOpts);
-  await flat.load(w.art.flat, w.hot.map((e) => ({ ...SOUNDS[`${w.key}.${e}`], rare: false, spots: [[u0 + w.dots[e][0] * (u1 - u0), v0 + w.dots[e][1] * (v1 - v0), 0.01]] })));
+  await flat.load(w.art.flat, w.hot.map((e) => ({ ...SOUNDS[`${w.ns}.${e}`], rare: false, spots: [[u0 + w.dots[e][0] * (u1 - u0), v0 + w.dots[e][1] * (v1 - v0), 0.01]] })));
   s.stages.flat = flat;
 }
 // Get MoMA's own model ready. It streams from Sketchfab (its files cannot be kept on this site), so it is
