@@ -1282,8 +1282,8 @@ async function openWork(key, { alone = null } = {}) {
     if (boxed()) { prompting = true; coach(`Turn the crank to hear the ${short(alone)}`); }
   } else stages.world?.arrive(); // drift slowly into the landscape
   await playSong('mine');
-  // On a laptop or desktop, start fetching MoMA's model now so the switch to it is instant.
-  if (work.sketchfab && !small()) setTimeout(() => fetchMoma(next), 1500);
+  // MoMA's model, if it is not already on its way (a laptop asks for The Starry Night's as the page opens; a phone waits until now).
+  if (work.sketchfab) setTimeout(() => fetchMoma(next), small() ? 2500 : 300);
   setTimeout(() => { if (state.phase === 'in' && work.key === key && state.focus.amount < 0.05 && state.tab === 'soundscape') coach(boxed() ? 'Turn the crank to play · tap a dot to hear it alone' : `${'ontouchstart' in window ? 'Tap' : 'Click'} a dot to hear it alone`); }, 5000);
   entering = false;
 }
@@ -1594,7 +1594,12 @@ function showBox(box) {
 }
 
 // The first painting is made ready while the visitor is still at the scanner.
-prepare('starry-night').ready.then(() => { if (work.key === 'starry-night') use('starry-night'); });
+prepare('starry-night').ready.then(() => {
+  if (work.key === 'starry-night') use('starry-night');
+  // MoMA's own 3D model streams from Sketchfab and takes a few seconds: on a laptop, start now, while the visitor
+  // is still at the scanner or the gallery, so "See original" is there the moment it is pressed.
+  if (!small()) fetchMoma(sets['starry-night']);
+});
 requestAnimationFrame(frame);
 says('');
 openCamera();
