@@ -27,7 +27,9 @@ button { background: none; border: 0; padding: 0; cursor: pointer; }
 .flat canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 
 /* A hotspot: a white point with light behind it. Used on the flat painting and on MoMA's model. */
-.spot, .sheet .dot { position: absolute; width: 14px !important; height: 14px; transform: translate(-50%, -50%); border-radius: 50%; background: #fff; box-shadow: 0 0 calc(10px + var(--glow, 0) * 26px) calc(4px + var(--glow, 0) * 12px) rgba(255, 255, 255, 0.75), 0 0 46px 18px rgba(255, 244, 210, 0.35); }
+/* The same in every view: a small white point, soft at its edge, with a warm glow round it. */
+.spot, .mdot { position: absolute; width: 10px !important; height: 10px; transform: translate(-50%, -50%); border-radius: 50%; background: radial-gradient(circle, #fff 0 55%, rgba(255, 255, 255, 0.35) 75%, rgba(255, 255, 255, 0) 100%); }
+.spot::before, .mdot::before { content: ''; position: absolute; left: 50%; top: 50%; width: 44px; height: 44px; margin: -22px 0 0 -22px; border-radius: 50%; background: radial-gradient(circle, rgba(255, 250, 225, 0.9) 0, rgba(255, 240, 190, 0.45) 25%, rgba(255, 230, 160, 0) 100%); opacity: 0.85; mix-blend-mode: screen; pointer-events: none; }
 .spot { cursor: pointer; }
 .spot::after { content: ''; position: absolute; inset: -18px; border-radius: 50%; }
 .spot.tapped { animation: tapped 0.6s ease-out; }
@@ -39,13 +41,17 @@ header h1 { margin: 0; font-size: 1rem; font-weight: 700; letter-spacing: 0.01em
 #tabs { display: flex; gap: 0.2rem; padding: 0.2rem; border-radius: 999px; background: var(--glass); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
 #tabs button { padding: 0.42em 1.1em; border-radius: 999px; font-size: 0.92rem; color: rgba(255, 255, 255, 0.78); white-space: nowrap; }
 #tabs button.on { background: #fff; color: #1d2b52; font-weight: 500; }
-/* The switch between the two views of the painting. */
+/* "See original": swaps to the painting as it hangs, and back. */
 #views { justify-self: end; display: flex; gap: 0.15rem; padding: 0.18rem; border-radius: 999px; background: var(--glass); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
-#views button { padding: 0.36em 0.95em; border-radius: 999px; font-size: 0.84rem; color: rgba(255, 255, 255, 0.78); white-space: nowrap; }
-#views button.on { background: #fff; color: #1d2b52; font-weight: 500; }
+#views button { display: flex; align-items: center; gap: 0.4rem; padding: 0.36em 0.95em; border-radius: 999px; font-size: 0.92rem; white-space: nowrap; }
+#original svg[hidden] { display: none; }
 /* MoMA's model in Sketchfab's viewer, and the sheet of light laid over its canvas. */
 .moma3d { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
-.sheet { position: absolute; left: 0; top: 0; transform-origin: 0 0; pointer-events: none; visibility: hidden; }
+.dots { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+/* The clear pad over MoMA's viewer that takes the pointer. */
+.pad { position: absolute; inset: 0; touch-action: none; cursor: grab; }
+.pad.held { cursor: grabbing; }
+.pad.over { cursor: pointer; }
 
 body.scanning header, body.scanning #panel, body.scanning #coach { opacity: 0; pointer-events: none; }
 
@@ -55,47 +61,177 @@ body.scanning header, body.scanning #panel, body.scanning #coach { opacity: 0; p
 #coach.on { opacity: 1; }
 
 /* ---------- the glass panels ---------- */
-#panel, #collection { position: absolute; z-index: 6; top: 5.2rem; right: max(1.6rem, env(safe-area-inset-right)); border-radius: 22px; background: var(--glass); backdrop-filter: blur(22px) saturate(1.2); -webkit-backdrop-filter: blur(22px) saturate(1.2); box-shadow: 0 10px 40px rgba(0, 0, 0, 0.25); opacity: 0; transform: translateX(18px); pointer-events: none; transition: opacity 0.5s, transform 0.5s; display: flex; flex-direction: column; }
-#panel.on, #collection.on { opacity: 1; transform: none; pointer-events: auto; }
-#collection { width: min(17.5rem, 42vw); bottom: 2.2rem; padding: 1.4rem 1.2rem 1rem; }
+#panel { position: absolute; z-index: 6; top: 5.2rem; right: max(1.6rem, env(safe-area-inset-right)); border-radius: 22px; background: var(--glass); backdrop-filter: blur(22px) saturate(1.2); -webkit-backdrop-filter: blur(22px) saturate(1.2); box-shadow: 0 10px 40px rgba(0, 0, 0, 0.25); opacity: 0; transform: translateX(18px); pointer-events: none; transition: opacity 0.5s, transform 0.5s; display: flex; flex-direction: column; }
+#panel.on { opacity: 1; transform: none; pointer-events: auto; }
 
-/* The panel for one thing: its three sounds, then pause and volume. It is as tall as it needs to be. */
-#panel { width: min(23rem, 48vw); padding: 1.7rem 1.6rem 1.5rem; border-radius: 26px; background: rgba(104, 128, 158, 0.34); max-height: calc(100% - 6.4rem); overflow-y: auto; }
-#options { display: grid; gap: 0.7rem; }
-/* Each sound sits on its own sheet of glass. Only the chosen one's sheet shows: a paler, milkier
-   pane lying on the panel, with a soft edge where it catches the light. */
-.opt { position: relative; display: block; width: 100%; text-align: left; padding: 1.25rem 1.3rem 1.45rem; border-radius: 26px; border: 1px solid transparent; transition: background 0.3s, border-color 0.3s, box-shadow 0.3s; }
-.opt.on { background: linear-gradient(165deg, rgba(255, 255, 255, 0.17), rgba(255, 255, 255, 0.11) 70%); border-color: rgba(255, 255, 255, 0.05); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 4px 18px rgba(20, 30, 60, 0.08); -webkit-backdrop-filter: blur(10px) brightness(1.08); backdrop-filter: blur(10px) brightness(1.08); }
-.opt:not(.on):hover { background: rgba(255, 255, 255, 0.05); }
-.opt span { display: block; }
-.opt b { display: block; padding-right: 3.4rem; font-size: 1.42rem; font-weight: 700; line-height: 1.1; letter-spacing: -0.005em; }
-.opt em { display: block; margin-top: 0.7rem; font-size: 1.1rem; line-height: 1.16; color: #fff; }
-/* The moving picture sits at the top right, level with the name; the description runs the full width beneath. */
-.opt .viz { position: absolute; top: 1.05rem; right: 1.2rem; width: 46px; height: 32px; }
+/* The panel for one thing: its sounds, your voice, and the button that adds one. */
+#panel { width: min(28rem, 48vw); padding: 1.2rem 1.25rem 1.1rem; border: 1px solid rgba(255, 255, 255, 0.18); background: rgba(104, 128, 158, 0.45); }
+#panel button:disabled { cursor: default; }
+.head { display: flex; align-items: baseline; gap: 0.8rem; }
+.head h2 { margin: 0; font-size: 1.15rem; white-space: nowrap; }
+#close { margin-left: auto; font-size: 1.6rem; line-height: 0.7; font-weight: 300; }
+#options { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.4rem; margin-top: 0.9rem; }
+.opt { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.35rem; min-height: 4.4rem; padding: 0.5rem 0.25rem; border-radius: 12px; border: 1.5px solid transparent; transition: background 0.2s; }
+.opt:hover { background: rgba(255, 255, 255, 0.08); }
+.opt.on { background: rgba(255, 255, 255, 0.16); }
+.opt b { font-size: 0.86rem; font-weight: 600; line-height: 1.15; text-align: center; }
+.opt .viz { width: 34px; height: 24px; }
+.opt svg { height: 24px; }
+.opt.own { border: 1.5px dashed rgba(255, 255, 255, 0.75); }
 
-#pause { align-self: center; width: 2.4rem; height: 2.4rem; margin-top: 0.9rem; position: relative; }
-#pause::before, #pause::after { content: ''; position: absolute; top: 0.5rem; bottom: 0.5rem; width: 0.32rem; border-radius: 1px; background: #fff; }
-#pause::before { left: 0.72rem; }
-#pause::after { right: 0.72rem; }
-#pause.paused::before { left: 0.8rem; right: auto; width: 0; top: 0.5rem; bottom: 0.5rem; background: none; border-left: 0.95rem solid #fff; border-top: 0.7rem solid transparent; border-bottom: 0.7rem solid transparent; border-radius: 0; }
-#pause.paused::after { display: none; }
-#volume { display: flex; align-items: center; gap: 0.6rem; margin: 0.7rem 0.1rem 0; }
-#volume input { flex: 1; min-width: 0; height: 1.2rem; -webkit-appearance: none; appearance: none; background: none; --fill: 50%; }
-#volume input::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; background: linear-gradient(90deg, #fff var(--fill), rgba(255, 255, 255, 0.35) var(--fill)); }
-#volume input::-moz-range-track { height: 6px; border-radius: 3px; background: rgba(255, 255, 255, 0.35); }
-#volume input::-moz-range-progress { height: 6px; border-radius: 3px; background: #fff; }
-#volume input::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 14px; margin-top: -4px; border-radius: 50%; background: #fff; opacity: 0; transition: opacity 0.15s; }
-#volume:hover input::-webkit-slider-thumb { opacity: 1; }
-#volume input::-moz-range-thumb { width: 14px; height: 14px; border: 0; border-radius: 50%; background: #fff; }
+/* One line under the sounds: "Add to soundscape", or "Record a sound", or the recording itself. */
+#body { position: relative; margin-top: 0.8rem; height: 2.5rem; }
+.primary { display: flex; align-items: center; justify-content: center; gap: 0.5rem; width: 100%; height: 100%; border-radius: 999px; background: #fff; color: #1d2b52; font-size: 0.95rem; }
+.primary:disabled { opacity: 0.65; }
+#record, #taping { display: none; }
+#panel.speaking #add { display: none; }
+#panel.speaking #record { display: flex; }
+#panel.recording #record { display: none; }
+#panel.recording #taping { display: flex; }
+#taping { align-items: center; gap: 0.8rem; height: 100%; }
+#stop { flex: none; position: relative; width: 2.5rem; height: 2.5rem; border-radius: 50%; background: #fff; }
+#stop::after { content: ''; position: absolute; inset: 0.85rem; border-radius: 3px; background: #f23b47; }
+#wave { flex: 1; width: 0; min-width: 0; height: 2.2rem; }
+.time { margin: 0; font-size: 0.9rem; white-space: nowrap; }
+.time span { opacity: 0.6; }
+.progress { position: absolute; left: 3.3rem; right: 0; bottom: -0.5rem; height: 3px; border-radius: 2px; background: rgba(255, 255, 255, 0.35); }
+.progress i { display: block; width: 0; height: 100%; border-radius: 2px; background: #fff; }
 
-#collection h2 { margin: 0 0 0.2rem; font-size: 1.12rem; }
-#songs { display: grid; gap: 0.4rem; margin: 1rem 0; overflow-y: auto; min-height: 0; }
-#songs button { display: flex; align-items: center; gap: 0.7rem; text-align: left; padding: 0.5rem 0.6rem; border-radius: 10px; background: rgba(255, 255, 255, 0.1); }
-#songs button.on { background: rgba(255, 255, 255, 0.92); color: #1d2b52; }
-#songs i { flex: none; width: 1.1rem; height: 1.1rem; border-radius: 50%; border: 2.5px solid currentColor; transform: scale(calc(0.85 + var(--level, 0) * 0.5)); }
-#songs b { display: block; font-size: 0.95rem; }
-#songs small { display: block; font-size: 0.75rem; opacity: 0.75; }
-#keep { margin-top: auto; padding: 0.6em 1em; border-radius: 999px; border: 1.5px solid rgba(255, 255, 255, 0.8); font-size: 0.88rem; }
+/* ---------- your soundscape, at the bottom right ---------- */
+#mine, #collection { position: absolute; z-index: 6; right: max(1.6rem, env(safe-area-inset-right)); bottom: max(1.4rem, env(safe-area-inset-bottom)); width: min(28rem, 48vw); max-height: calc(100% - 19rem); display: flex; flex-direction: column; padding: 0 1.25rem; border-radius: 22px; border: 1px solid rgba(255, 255, 255, 0.18); background: rgba(104, 128, 158, 0.45); backdrop-filter: blur(22px) saturate(1.2); -webkit-backdrop-filter: blur(22px) saturate(1.2); box-shadow: 0 10px 40px rgba(0, 0, 0, 0.25); opacity: 0; pointer-events: none; transition: opacity 0.3s; }
+#mine.on, #collection.on { opacity: 1; pointer-events: auto; }
+/* Folding: the box's one row shrinks from its full height to none, and the list fades as it goes. */
+#fold-box, #songs-box { display: grid; grid-template-rows: 1fr; min-height: 0; transition: grid-template-rows 0.4s cubic-bezier(0.2, 0.8, 0.2, 1); }
+#mine.folded #fold-box, #collection.folded #songs-box { grid-template-rows: 0fr; }
+#mine.instant, #mine.instant *, #collection.instant, #collection.instant * { transition: none !important; }
+#list, #songs-list { display: flex; flex-direction: column; min-height: 0; overflow: hidden; transition: opacity 0.3s, visibility 0s; }
+#mine.folded #list, #collection.folded #songs-list { opacity: 0; visibility: hidden; transition: opacity 0.2s, visibility 0s 0.4s; }
+.mine { cursor: pointer; flex: none; display: flex; align-items: center; gap: 1rem; padding-top: 1.1rem; margin-bottom: 0.8rem; }
+.mine h3, .tl-head h3 { margin: 0; font-size: 1.12rem; white-space: nowrap; }
+#open-timeline { margin-left: auto; padding: 0.2em 0.5em; border: 1px solid rgba(255, 255, 255, 0.85); border-radius: 6px; font-size: 0.82rem; white-space: nowrap; }
+#rows { display: grid; gap: 0.7rem; overflow-y: auto; min-height: 0; padding-bottom: 0.9rem; }
+.row { display: flex; align-items: center; gap: 0.55rem; font-size: 0.92rem; }
+.kind { flex: none; }
+/* The sound's name: pressing it goes to that thing in the painting. */
+.row .go { flex: 1; min-width: 0; display: flex; align-items: center; gap: 0.55rem; text-align: left; border-radius: 6px; }
+.row .go:disabled { cursor: default; }
+.row .go span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+/* A ring with pause bars, or a play triangle while paused. */
+.play { flex: none; position: relative; width: 1.35rem; height: 1.35rem; border: 1.5px solid #fff; border-radius: 50%; }
+.play::before { content: ''; position: absolute; left: 50%; top: 50%; width: 0.14rem; height: 0.5rem; margin: -0.25rem 0 0 -0.19rem; background: #fff; box-shadow: 0.24rem 0 0 #fff; }
+.play.paused::before { width: 0; height: 0; margin: -0.27rem 0 0 -0.14rem; background: none; box-shadow: none; border-left: 0.44rem solid #fff; border-top: 0.27rem solid transparent; border-bottom: 0.27rem solid transparent; }
+.row .remove { flex: none; width: 1.2rem; font-size: 1.35rem; line-height: 1; font-weight: 300; }
+.row input { width: 38%; flex: none; height: 1.2rem; margin: 0; -webkit-appearance: none; appearance: none; background: none; --fill: 50%; }
+.row input::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: linear-gradient(90deg, #fff var(--fill), rgba(255, 255, 255, 0.35) var(--fill)); }
+.row input::-moz-range-track { height: 4px; border-radius: 2px; background: rgba(255, 255, 255, 0.35); }
+.row input::-moz-range-progress { height: 4px; border-radius: 2px; background: #fff; }
+.row input::-webkit-slider-thumb { -webkit-appearance: none; width: 12px; height: 12px; margin-top: -4px; border-radius: 50%; background: #fff; opacity: 0; transition: opacity 0.15s; }
+.row input:hover::-webkit-slider-thumb, .row input:focus-visible::-webkit-slider-thumb { opacity: 1; }
+.row input::-moz-range-thumb { width: 12px; height: 12px; border: 0; border-radius: 50%; background: #fff; }
+
+/* The one button for everything, with how many sounds there are. */
+#master, #playing { flex: none; display: flex; align-items: center; gap: 0.8rem; padding: 0.7rem 0; border-top: 1px solid rgba(255, 255, 255, 0.3); transition: border-color 0.4s; }
+#mine.folded #master, #collection.folded #playing { border-top-color: transparent; }
+#mine.folded #master { cursor: pointer; }
+#master p, #playing p { margin: 0; min-width: 0; line-height: 1.25; }
+#master b, #playing b { display: block; font-size: 0.95rem; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#name[contenteditable] { text-overflow: clip; }
+#master small, #playing small { display: block; font-size: 0.8rem; opacity: 0.7; }
+#fold, #songs-fold, #close-timeline { flex: none; display: grid; place-items: center; width: 1.8rem; height: 1.8rem; }
+#name[contenteditable] { outline: none; margin: -0.1em -0.4em; padding: 0.1em 0.4em; border-radius: 6px; background: rgba(255, 255, 255, 0.2); cursor: text; white-space: nowrap; overflow: hidden; max-width: 14rem; }
+#collect { margin-left: auto; flex: none; padding: 0.55em 1.5em; border-radius: 8px; background: #fff; color: #1d2b52; font-size: 0.9rem; white-space: nowrap; }
+#collect:disabled { opacity: 0.65; }
+#songs-fold { margin-left: -0.3rem; }
+#fold svg, #songs-fold svg { transition: transform 0.4s cubic-bezier(0.2, 0.8, 0.2, 1); }
+#mine.folded #fold svg, #collection.folded #songs-fold svg { transform: rotate(180deg); }
+/* Pause bars that turn into a play triangle. */
+.all, #hold { flex: none; position: relative; width: 2.4rem; height: 2.4rem; border-radius: 50%; background: rgba(255, 255, 255, 0.22); --mark: #fff; }
+.all::before, .all::after, #hold::before, #hold::after { content: ''; position: absolute; top: 50%; left: 50%; width: 0.26rem; height: 0.96rem; margin-top: -0.48rem; border-radius: 1px; background: var(--mark); }
+.all::before, #hold::before { margin-left: -0.4rem; }
+.all::after, #hold::after { margin-left: 0.14rem; }
+.all.paused::before, #hold.paused::before { width: 0; height: 0; margin: -0.55rem 0 0 -0.32rem; background: none; border-left: 0.9rem solid var(--mark); border-top: 0.55rem solid transparent; border-bottom: 0.55rem solid transparent; border-radius: 0; }
+.all.paused::after, #hold.paused::after { display: none; }
+
+/* ---------- the timeline: a sheet along the bottom, in place of the list ---------- */
+#timeline { --lead: 12.15rem; position: absolute; z-index: 6; left: max(1.6rem, env(safe-area-inset-left)); right: max(1.6rem, env(safe-area-inset-right)); bottom: max(1.4rem, env(safe-area-inset-bottom)); max-height: calc(100% - 19rem); display: flex; flex-direction: column; padding: 1rem 1.25rem 1.1rem; border-radius: 22px; border: 1px solid rgba(255, 255, 255, 0.18); background: rgba(104, 128, 158, 0.45); backdrop-filter: blur(22px) saturate(1.2); -webkit-backdrop-filter: blur(22px) saturate(1.2); box-shadow: 0 10px 40px rgba(0, 0, 0, 0.25); opacity: 0; pointer-events: none; transition: opacity 0.25s; }
+/* It grows out of the "Your soundscape" panel and shrinks back into it (see morph in main.js). */
+#timeline.on { opacity: 1; pointer-events: auto; transition: opacity 0.12s; }
+#timeline.closing { opacity: 1; }
+#timeline > * { transition: opacity 0.2s; }
+/* Its contents show only while it is open, so nothing of them flashes as it shrinks away. */
+#timeline:not(.on) > * { opacity: 0; }
+#timeline.opening > * { animation: sheet-in 0.4s 0.12s both; }
+@keyframes sheet-in { from { opacity: 0; } }
+/* Opening: the lanes come up one after another and each bar draws out from the left. */
+#timeline.opening .lane { animation: lane-in 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) both; animation-delay: calc(0.12s + var(--i) * 0.05s); }
+#timeline.opening .clip { transform-origin: left; animation: clip-in 0.55s cubic-bezier(0.2, 0.8, 0.2, 1) both; animation-delay: calc(0.2s + var(--i) * 0.05s); }
+#timeline.opening #playhead { animation: lane-in 0.4s 0.5s both; }
+@keyframes lane-in { from { opacity: 0; transform: translateY(10px); } }
+@keyframes clip-in { from { transform: scaleX(0); } }
+.tl-head { flex: none; display: flex; align-items: center; gap: 0.8rem; }
+.tl-head small { font-size: 0.9rem; opacity: 0.75; white-space: nowrap; }
+.tl-head .tip { margin: 0 0 0 auto; font-size: 0.86rem; color: rgba(255, 255, 255, 0.85); min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.tl-head .all { width: 3.4rem; height: 2.3rem; border-radius: 10px; background: #fff; --mark: #1d2b52; }
+#ruler { flex: none; position: relative; height: 1.1rem; margin: 0.7rem 0 0.35rem var(--lead); font-size: 0.75rem; color: rgba(255, 255, 255, 0.75); }
+#ruler span { position: absolute; top: 0; transform: translateX(-50%); }
+#ruler span:first-child { transform: none; }
+#ruler span:last-child { transform: translateX(-100%); }
+#lanes { min-height: 0; overflow-y: auto; }
+#lanes .inner { position: relative; }
+#laneRows { display: grid; gap: 0.45rem; padding-top: 0.3rem; }
+.lane { display: grid; grid-template-columns: 1.35rem 9.4rem 1fr; align-items: center; gap: 0.7rem; font-size: 0.92rem; }
+.lane .name { display: flex; align-items: center; gap: 0.5rem; min-width: 0; text-align: left; }
+.lane .name:disabled { cursor: default; }
+.lane .name span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+/* Paused: the name and the wave fade, but the bar itself stays solid white. */
+.lane.off .name, .lane.off .wave { opacity: 0.45; }
+.track { position: relative; height: 2rem; border-radius: 8px; background: rgba(255, 255, 255, 0.13); }
+.clip { position: absolute; top: 0; bottom: 0; display: grid; place-items: center; border-radius: 8px; background: #fff; color: #1d2b52; font-size: 0.9rem; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; overflow: hidden; }
+/* The sound's wave, drawn the full width of the lane and seen through the bar. */
+.clip .wave { position: absolute; top: 0; height: 100%; max-width: none; pointer-events: none; }
+.clip.held { cursor: grabbing; }
+.clip b { position: relative; padding: 0.05em 0.45em; border-radius: 999px; background: rgba(255, 255, 255, 0.9); font-weight: 500; pointer-events: none; opacity: 0; transition: opacity 0.15s; }
+/* How long the bar is: shown only while one of its edges is being dragged. */
+.clip.sizing b { opacity: 1; }
+/* The handles at each end: a clear strip of the bar, so the sound wave stops short of them. */
+.edge { position: absolute; top: 0; bottom: 0; width: 16px; background: #fff; cursor: ew-resize; }
+.edge[data-edge="from"] { left: 0; }
+.edge[data-edge="to"] { right: 0; }
+.edge::after { content: ''; position: absolute; top: 50%; left: 50%; width: 2px; height: 1rem; margin: -0.5rem 0 0 -1px; border-radius: 1px; background: rgba(29, 43, 82, 0.75); }
+/* Where the loop has got to. */
+#lanes .over { position: absolute; top: 0; bottom: 0; left: var(--lead); right: 0; pointer-events: none; }
+#playhead { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: #f5cf5b; pointer-events: auto; cursor: ew-resize; touch-action: none; }
+/* A wider strip to take hold of than the line itself. */
+#playhead::after { content: ''; position: absolute; top: -6px; bottom: 0; left: -7px; right: -7px; }
+#playhead.held::before { transform: scale(1.4); }
+#ruler { cursor: pointer; touch-action: none; user-select: none; -webkit-user-select: none; }
+#playhead::before { content: ''; position: absolute; top: 0; left: 50%; width: 10px; height: 10px; margin: -2px 0 0 -5px; border-radius: 50%; transition: transform 0.15s; background: #f5cf5b; }
+
+/* A bar at the top to drag: up makes the list taller, down shorter. */
+#collection { max-height: calc(100% - 5.5rem); }
+#songs-grip { position: absolute; top: 0; left: 50%; width: 5rem; height: 1.1rem; transform: translateX(-50%); cursor: ns-resize; touch-action: none; }
+#songs-grip::after { content: ''; position: absolute; left: 50%; top: 0.4rem; width: 2.4rem; height: 4px; margin-left: -1.2rem; border-radius: 2px; background: rgba(255, 255, 255, 0.45); transition: background 0.2s; }
+#songs-grip:hover::after, #songs-grip.held::after { background: rgba(255, 255, 255, 0.9); }
+#collection.folded #songs-grip { display: none; }
+#collection .songs-head { flex: none; display: flex; align-items: center; gap: 1rem; padding-top: 1.1rem; }
+#collection h3 { margin: 0; min-width: 0; font-size: 1.12rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#view-timeline { margin-left: auto; flex: none; padding: 0.2em 0.5em; border: 1px solid rgba(255, 255, 255, 0.85); border-radius: 6px; font-size: 0.82rem; white-space: nowrap; }
+#collection .songs-head { cursor: pointer; transition: padding-bottom 0.4s cubic-bezier(0.2, 0.8, 0.2, 1); }
+/* Folded, the panel is its heading alone. */
+#collection.folded .songs-head { padding-bottom: 1.1rem; }
+/* Someone else's timeline is for looking at: its bars cannot be moved or resized. */
+#timeline.fixed .clip { cursor: default; }
+#timeline.fixed .edge { display: none; }
+/* The list grows no taller than makes the panel the height of "Your soundscape" open with its six sounds, and scrolls. */
+#songs { flex: 0 1 auto; min-height: 0; display: grid; align-content: start; gap: 0.25rem; margin: 0.8rem 0; max-height: var(--songs-height, 11.75rem); overflow-y: auto; scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, 0.4) transparent; }
+/* Long names are cut short with an ellipsis, in the list and at the head of the timeline. */
+#songs { grid-template-columns: minmax(0, 1fr); }
+#tl-title { min-width: 0; max-width: 40%; overflow: hidden; text-overflow: ellipsis; }
+#songs .song { min-width: 0; display: flex; align-items: center; gap: 0.7rem; padding: 0 0 0 0.85rem; border-radius: 8px; }
+#songs .song.on { background: rgba(255, 255, 255, 0.16); }
+#songs .pick { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: space-between; gap: 1rem; text-align: left; padding: 0.7rem 0.85rem 0.7rem 0; font-size: 0.95rem; }
+#songs span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#songs small { flex: none; font-size: 0.9rem; opacity: 0.6; }
 
 /* ---------- the scanner: the landing page ---------- */
 #scanner { position: absolute; inset: 0; z-index: 10; background: #06080f; transition: opacity 1s; overflow: hidden; }
@@ -112,10 +248,10 @@ body.scanning header, body.scanning #panel, body.scanning #coach { opacity: 0; p
 #scanner .frame i:nth-child(4) { bottom: 0; right: 0; border-left: 0; border-top: 0; border-radius: 0 0 10px 0; }
 #scanner.busy .frame { animation: seek 1.1s ease-in-out infinite; }
 @keyframes seek { 50% { inset: 23% 19%; opacity: 0.6; } }
-#scanner .top { position: absolute; top: max(1.4rem, env(safe-area-inset-top)); left: 0; right: 0; text-align: center; padding: 0 1rem; }
-#scanner .eyebrow { margin: 0 0 0.3rem; font-size: 0.75rem; letter-spacing: 0.28em; text-transform: uppercase; opacity: 0.85; }
-#scanner h2 { margin: 0; font-size: clamp(1.1rem, 2.6vw, 1.7rem); font-weight: 600; text-shadow: 0 1px 12px rgba(0, 0, 0, 0.6); }
-#scanstatus { position: absolute; left: 0; right: 0; bottom: calc(5.6rem + env(safe-area-inset-bottom)); margin: 0; min-height: 1.3em; font-size: 0.95rem; font-weight: 600; text-shadow: 0 1px 10px rgba(0, 0, 0, 0.8); text-align: center; padding: 0 1rem; }
+/* The title sits where the header's does once inside. */
+#scanner .title { position: absolute; top: max(1.1rem, env(safe-area-inset-top)); left: max(1.6rem, env(safe-area-inset-left)); margin: 0; font-size: 1rem; font-weight: 700; letter-spacing: 0.01em; text-shadow: 0 1px 8px rgba(0, 0, 0, 0.5); white-space: nowrap; }
+/* A toast above the shutter: what to do, then how the scan is going. */
+#scanstatus { position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(5.7rem + env(safe-area-inset-bottom)); margin: 0; width: max-content; max-width: calc(100% - 2rem); padding: 0.5em 1.3em; border-radius: 999px; background: rgba(255, 255, 255, 0.24); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); font-size: 0.95rem; text-align: center; }
 /* The controls float over the camera picture: choose a photo, the shutter, enter without scanning. */
 #scanner .bar { position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(1.3rem + env(safe-area-inset-bottom)); display: flex; align-items: center; gap: 1.6rem; filter: drop-shadow(0 1px 6px rgba(0, 0, 0, 0.65)); }
 #scanner .side { display: grid; justify-items: center; gap: 0.15rem; width: 9.5rem; font-size: 0.78rem; font-weight: 400; color: #fff; cursor: pointer; white-space: nowrap; }
@@ -134,39 +270,65 @@ body.scanning header, body.scanning #panel, body.scanning #coach { opacity: 0; p
   header { padding-bottom: 0.8rem; }
   header h1 { font-size: 0.85rem; }
   #tabs button { font-size: 0.8rem; }
-  #views button { font-size: 0.72rem; }
-  #panel, #collection { top: 3.4rem; }
-  #collection { bottom: 0.8rem; width: min(15rem, 40vw); padding: 0.8rem 0.9rem 0.7rem; }
-  #panel { width: min(17rem, 44vw); padding: 0.5rem 0.6rem 0.6rem; max-height: calc(100% - 4rem); }
-  #options { gap: 0.15rem; }
-  .opt { padding: 0.45rem 0.6rem; border-radius: 12px; }
-  .opt b { font-size: 0.95rem; }
-  .opt em { font-size: 0.75rem; margin-top: 0.15rem; }
-  .opt .viz { width: 36px; height: 25px; top: 0.3rem; right: 0.5rem; }
-  .opt b { padding-right: 2.6rem; }
-  #pause { margin-top: 0.2rem; width: 1.9rem; height: 1.9rem; }
-  #pause::before, #pause::after { top: 0.4rem; bottom: 0.4rem; width: 0.26rem; }
-  #pause::before { left: 0.55rem; }
-  #pause::after { right: 0.55rem; }
-  #volume { margin-top: 0.2rem; }
+  #views button { font-size: 0.74rem; }
+  #panel { top: 3.4rem; }
+  #panel { width: min(21rem, 48vw); padding: 0.5rem 0.7rem 0.6rem; border-radius: 16px; }
+  .head h2 { font-size: 0.95rem; }
+  #options { margin-top: 0.3rem; gap: 0.2rem; }
+  .opt { min-height: 3rem; padding: 0.2rem; gap: 0.1rem; border-radius: 8px; }
+  .opt b { font-size: 0.68rem; }
+  .opt .viz { width: 26px; height: 18px; }
+  .opt svg { height: 18px; }
+  #body { margin-top: 0.4rem; height: 1.9rem; }
+  .primary { font-size: 0.8rem; }
+  #stop { width: 1.9rem; height: 1.9rem; }
+  #stop::after { inset: 0.62rem; }
+  .time { font-size: 0.75rem; }
+  #mine, #collection { width: min(21rem, 48vw); bottom: 0.6rem; padding: 0 0.7rem; border-radius: 16px; max-height: calc(100% - 13rem); }
+  .mine { padding-top: 0.5rem; margin-bottom: 0.4rem; }
+  .mine h3, .tl-head h3 { font-size: 0.88rem; }
+  #open-timeline { font-size: 0.68rem; }
+  #rows { gap: 0.35rem; padding-bottom: 0.4rem; }
+  .row, .lane { font-size: 0.75rem; }
+  #master, #playing { padding: 0.3rem 0; }
+  #master b, #playing b { font-size: 0.8rem; }
+  #master small, #playing small { font-size: 0.68rem; }
+  #master .all, #hold { transform: scale(0.8); }
+  #collection .songs-head { padding-top: 0.5rem; }
+  #collection h3 { font-size: 0.88rem; }
+  #view-timeline { font-size: 0.68rem; }
+  #songs { margin: 0.4rem 0; }
+  #songs .song { padding-left: 0.6rem; }
+  #songs .pick { padding: 0.4rem 0.6rem 0.4rem 0; font-size: 0.8rem; }
+  #songs small { font-size: 0.75rem; }
+  #collect { padding: 0.45em 1em; font-size: 0.75rem; }
+  #timeline { --lead: 9.35rem; bottom: 0.6rem; padding: 0.5rem 0.7rem; border-radius: 16px; max-height: calc(100% - 4.2rem); }
+  .lane { grid-template-columns: 1.35rem 6.6rem 1fr; }
+  .track { height: 1.5rem; }
   #scanner .frame { inset: 22% 26%; }
   #snap { width: 2.9rem; height: 2.9rem; }
   #scanner .bar { bottom: calc(0.7rem + env(safe-area-inset-bottom)); }
-  #scanstatus { bottom: calc(4.4rem + env(safe-area-inset-bottom)); }
+  #scanstatus { bottom: calc(4.4rem + env(safe-area-inset-bottom)); font-size: 0.85rem; }
+  #scanner .title { font-size: 0.85rem; }
 }
 @media (max-width: 560px) {
   #scanner .bar { gap: 0.7rem; }
   #scanner .side { width: 7.6rem; font-size: 0.72rem; }
   header { grid-template-columns: 1fr auto; row-gap: 0.5rem; }
   header h1 { display: none; }
-  #panel, #collection { top: auto; left: 0.8rem; right: 0.8rem; width: auto; bottom: 0.8rem; }
-  #collection { height: 46vh; }
-  #panel { max-height: 60vh; }
+  #panel { top: auto; left: 0.8rem; right: 0.8rem; width: auto; bottom: 0.8rem; }
+  #panel { top: 4.6rem; bottom: auto; }
+  #mine, #collection { left: 0.8rem; right: 0.8rem; width: auto; bottom: 0.8rem; max-height: calc(100% - 17rem); }
+  #timeline { --lead: 6.35rem; left: 0.8rem; right: 0.8rem; bottom: 0.8rem; }
+  .lane { grid-template-columns: 1.35rem 3.6rem 1fr; }
+  .lane .kind, .tl-head .tip { display: none; }
 }
 
-body.view-moma header h1 { visibility: hidden; }
-body.view-moma header { background: none; pointer-events: none; }
-body.view-moma header nav { pointer-events: auto; }
 
 /* On MoMA's model the dots are much smaller, so the paint shows. */
-.sheet .dot { width: 6px !important; height: 6px; box-shadow: 0 0 calc(4px + var(--glow, 0) * 7px) calc(1px + var(--glow, 0) * 3px) rgba(255, 255, 255, 0.8), 0 0 14px 5px rgba(255, 244, 210, 0.3); }
+
+/* For people who have asked their device for less motion: the panels simply appear. */
+@media (prefers-reduced-motion: reduce) {
+  #mine, #collection, #timeline, #timeline.on, #timeline > *, #fold-box, #songs-box, #list, #songs-list, #fold svg, #songs-fold svg { transition-duration: 0.01s; transition-delay: 0s; }
+  #timeline.opening > *, #timeline.opening .lane, #timeline.opening .clip, #timeline.opening #playhead { animation: none; }
+}

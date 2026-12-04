@@ -3,9 +3,13 @@
 //   2. You are inside the painting in 3D, with every sound and the music playing.
 //      Each thing that makes a sound has a glowing hotspot.
 //   3. Turning the crank (or scrolling, or clicking a hotspot) steps towards one
-//      thing: the cypress by default. Close up, everything else falls silent and
-//      a panel opens for that one sound: pause, volume, and three sounds to choose from.
-//   4. "Collection" plays what other visitors made. The switch at the top right swaps the 3D
+//      thing: the cypress by default. Close up, its sound is heard on its own: the
+//      soundscape waits, paused, until the visitor steps back, and
+//      a panel opens for that one thing: three sounds to choose from, or record your own, and
+//      the button that adds one. "Your soundscape" sits at the bottom right throughout:
+//      pause, volume and remove for each sound, one button to pause or play them all,
+//      and a timeline of when in the loop each one plays.
+//   4. "Collection" plays what other visitors made. "See original" at the top right swaps the 3D
 //      scene for the painting as it hangs.
 
 import { ARTWORKS, SOUNDS, BASE } from './data/catalog.js';
@@ -18,8 +22,6 @@ import { MomaStage } from './scene/moma3d.js';
 
 const $ = (sel) => document.querySelector(sel);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
-const load = (key, fallback) => { try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; } };
-const save = (key, value) => localStorage.setItem(key, JSON.stringify(value));
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
 
@@ -27,11 +29,12 @@ const ART = ARTWORKS['starry-night'];
 const id = (element) => `starry-night.${element}`;
 
 // Where each hotspot sits in the painting: [across, down], 0 to 1 from the top left.
-// The village has no hotspot: it is heard in the music (the heartbeat and a far-off dog) but is not visited.
-const DOTS = { sky: [0.5, 0.37], cypress: [0.21, 0.71], stars: [0.345, 0.525], moon: [0.87, 0.165], steeple: [0.568, 0.8] };
+// The village is reached by its dot alone: the houses themselves are not clickable, so that
+// around the church only the steeple is.
+const DOTS = { sky: [0.5, 0.37], cypress: [0.21, 0.71], stars: [0.345, 0.525], moon: [0.87, 0.165], steeple: [0.568, 0.8], village: [0.735, 0.875] };
 const HOT = Object.keys(DOTS);
 // How far from each place a click on MoMA's model still counts, as a fraction of the painting's width.
-const REACH = { sky: 0.13, cypress: 0.12, stars: 0.07, moon: 0.09, steeple: 0.05 };
+const REACH = { sky: 0.13, cypress: 0.12, stars: 0.07, moon: 0.09, steeple: 0.05, village: 0.05 };
 
 // The three sounds on offer for each thing. `draw` is the moving picture beside it,
 // from the animation legend: wave (wind and the like: a sine wave whose height follows
@@ -74,6 +77,8 @@ const VOICES = {
   ],
 };
 const ELEMENTS = Object.keys(VOICES);
+const SHORT = { sky: 'sky', cypress: 'cypress', stars: 'stars', moon: 'moon', steeple: 'steeple', village: 'village' };
+const LONGEST = 10;               // seconds of recording
 const CRANK_TARGET = 'cypress';   // what the crank steps towards unless something else is chosen
 const NEAR = 0.55, FAR = 0.3;     // how far in before a sound is heard alone, and how far out before the rest returns
 
@@ -84,20 +89,41 @@ const stages = { world: null, flat: null, moma: null };
 const state = {
   phase: 'scan',                  // scan | in
   tab: 'soundscape',              // soundscape | collection
+  hold: false,                    // someone else's soundscape, from the collection, is paused
+  pick: null,                     // the soundscape last chosen in the collection
   view: 'world',                  // world (the Gamescape) | moma (MoMA's own 3D model of the canvas)
-  mix: load('sc.mix', {}),        // element -> { pick: 0-2 (which of its three sounds), gain }
+  mix: {},                        // element -> { pick: 0-2 (which of its three sounds), gain, added, paused }
+  preview: 0,                     // the sound being tried out in the panel
+  speaking: false,                // the panel is showing "Your sound"
   focus: { element: null, amount: 0 },
-  alone: null,                    // the element being heard on its own
-  paused: false,
+  alone: null,                    // the element being visited: its panel is open
+  timeline: false,                // the timeline is open in place of the list
   song: 'mine',                   // what is playing: 'mine' or a collection entry's id
   songs: [],
   hover: null,
 };
-for (const e of ELEMENTS) state.mix[e] = { pick: 0, gain: 0.8, ...state.mix[e] };
+// Nothing is kept from one visit to the next: on stepping in, the soundscape is always the whole Lullaby, playing.
+for (const e of ELEMENTS) state.mix[e] = { pick: 0, gain: 0.8, added: true, paused: false, span: [0, 1] };
+// Every visit is a first visit: nothing is kept once the page is closed or refreshed.
+for (const key of ['sc.mix2', 'sc.pool']) localStorage.removeItem(key); // what earlier versions kept
+const pool = []; // the soundscapes added to the collection on this visit
 
 const voiceOf = (e) => VOICES[e][state.mix[e].pick];
+// The soundscape starts as the whole of the composed piece, one sound for each thing
+// in the painting. Sounds can be swapped, paused, turned down or taken out.
+const member = (e, pick = state.mix[e].pick) => ({ sound: id(e), variant: VOICES[e][pick].v, gain: state.mix[e].gain, from: state.mix[e].span[0], to: state.mix[e].span[1], muted: false, solo: false });
+const added = () => ELEMENTS.filter((e) => state.mix[e].added);
 // The band as the audio code wants it.
-const members = () => ELEMENTS.map((e) => ({ sound: id(e), variant: voiceOf(e).v, gain: state.mix[e].gain, muted: false, solo: false }));
+const members = () => ELEMENTS.map((e) => ({ ...member(e), muted: !state.mix[e].added || state.mix[e].paused }));
+// The sound being tried out in the panel. It is played apart from the soundscape, which
+// waits while a thing is visited, so nothing there (a pause, a place on the timeline) touches it. Nothing is heard while "Your sound" is open.
+function hearPreview() {
+  const e = state.alone;
+  if (e && !state.speaking) {
+    scape.set([{ sound: id(e), variant: VOICES[e][state.preview].v, gain: 0.8, muted: false }], { close: true });
+    scape.start();
+  } else if (scape.on) scape.stop();
+}
 const voicing = (players) => Object.fromEntries(players.map((p) => [p.sound.split('.')[1], p.variant]));
 const stage = () => stages[kindShown()];
 
@@ -107,8 +133,12 @@ let waking;
 // Browsers allow sound only after a tap, so this is called from one.
 function wake() { return (waking ??= engine.start()); }
 
+const GAP = 400; // milliseconds for one soundscape to fade away before the next is heard
 let home = null; // the composed piece the visitor's own soundscape plays
+let quiet = 0; // until when nothing plays, after a change of soundscape
 async function playSong(songId) {
+  // The one that was playing fades away at once, and is gone by the time the next is heard.
+  if (state.song !== songId) { quiet = performance.now() + GAP; player.halt(GAP / 5000); }
   state.song = songId;
   renderSongs();
   const song = songId === 'mine' ? { base: home.id, players: members() } : state.songs.find((s) => s.id === songId);
@@ -117,15 +147,16 @@ async function playSong(songId) {
   if (state.song !== songId) return;
   player.use(song.base);
   player.setMix(song.players, true);
+  renderTimeline();
 }
 // After a change to my own mix.
 function mixChanged() {
-  save('sc.mix', state.mix);
+  renderRows();
   if (state.song === 'mine') {
     player.setMix(members(), true);
-    if (!state.alone) player.voices(home.id, voicing(members()));
+    // A sound swapped for another has a new outline to draw.
+    player.voices(home.id, voicing(members()))?.then((changed) => { if (changed) renderTimeline(); });
   }
-  if (state.alone) scape.set(members().filter((p) => p.sound === id(state.alone)), { close: true });
 }
 
 // ---------- stepping in, and hearing one thing alone ----------
@@ -143,57 +174,507 @@ function crank(step) {
   setFocus(state.focus.amount > 0.02 ? state.focus.element : state.hover ?? CRANK_TARGET, state.focus.amount + step);
 }
 function hearAlone(element) {
+  endVoice();
   state.alone = element;
-  state.paused = false;
-  scape.set(members().filter((p) => p.sound === id(element)), { close: true });
-  scape.start();
+  state.preview = state.mix[element].pick;
+  if (state.song === 'mine') player.setMix(members(), true);
   renderPanel();
   $('#panel').classList.add('on');
 }
 function hearAll() {
+  endVoice();
   state.alone = null;
-  state.paused = false;
-  scape.stop();
+  hearPreview();
   $('#panel').classList.remove('on');
-  if (state.song === 'mine') player.voices(home.id, voicing(members()));
+  if (state.song === 'mine') {
+    player.setMix(members(), true);
+    player.voices(home.id, voicing(members()));
+  }
 }
 function stepBack() { if (state.focus.element) setFocus(state.focus.element, 0); }
 
-// ---------- the panel for one thing: its three sounds, pause and volume ----------
+// ---------- the panel for one thing: its sounds, your voice, and the soundscape so far ----------
+
+const MIC = '<svg viewBox="0 0 16 16" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" aria-hidden="true"><rect x="5.5" y="1.5" width="5" height="8" rx="2.5"/><path d="M3 7.5a5 5 0 0010 0M8 12.5v2M5.5 14.5h5"/></svg>';
+const dot = (x, y, r) => `<circle cx="${x}" cy="${y}" r="${r}" fill="currentColor" stroke="none"/>`;
+const ICONS = {
+  wave: '<path d="M2 9c2-5 5-5 7 0s5 5 7 0"/>',
+  line: '<path d="M3 9h12" stroke-width="2.6"/>',
+  dots: dot(3.5, 6, 1.7) + dot(9, 3.5, 1.7) + dot(7, 11, 2) + dot(13.5, 9.5, 3),
+  voice: '<rect x="6.5" y="2" width="5" height="9" rx="2.5"/><path d="M4 8.5a5 5 0 0010 0M9 13.5V16"/>',
+};
+const icon = (kind) => `<svg class="kind" viewBox="0 0 18 18" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true">${ICONS[kind]}</svg>`;
 
 function renderPanel() {
   const e = state.alone;
   if (!e) return;
-  const slider = $('#volume input');
+  $('#title').textContent = SOUNDS[id(e)].label;
   $('#options').innerHTML = VOICES[e].map((voice, i) => `
-    <button class="opt ${i === state.mix[e].pick ? 'on' : ''}" data-pick="${i}">
-      <span><b>${esc(voice.name)}</b><em>[${esc(voice.about)}]</em></span>
+    <button class="opt ${!state.speaking && i === state.preview ? 'on' : ''}" data-pick="${i}" title="${esc(voice.about)}">
       <canvas class="viz" data-draw="${voice.draw}" width="104" height="72"></canvas>
-    </button>`).join('');
-  $('#pause').classList.toggle('paused', state.paused);
-  slider.value = state.mix[e].gain;
-  slider.style.setProperty('--fill', `${state.mix[e].gain * 100}%`);
+      <b>${esc(voice.name)}</b>
+    </button>`).join('') + `
+    <button class="opt own ${state.speaking ? 'on' : ''}" data-own aria-pressed="${state.speaking}">${MIC}<b>Your sound</b></button>`;
+  $('#panel').classList.toggle('speaking', state.speaking);
+  const have = state.mix[e].added && state.mix[e].pick === state.preview;
+  $('#add').textContent = have ? 'Added to soundscape' : 'Add to soundscape';
+  $('#add').disabled = have;
+  renderRows();
+  hearPreview();
   drawPictures(0, 0);
 }
-$('#options').addEventListener('click', (ev) => {
-  const pick = ev.target.closest('[data-pick]')?.dataset.pick, e = state.alone;
-  if (pick === undefined || !e) return;
-  state.mix[e].pick = Number(pick);
-  if (state.paused) { state.paused = false; scape.start(); }
+// Everything in the soundscape: the sounds added, then the visitor's own recordings.
+// `t` holds each one's settings: { gain, paused, span: [from, to] of the loop }.
+// The newest is first: `at` is when each was added (the piece's own sounds, there from the start, keep their order).
+const tracks = () => [
+  ...added().map((e) => ({ key: e, kind: voiceOf(e).draw, name: voiceOf(e).name, t: state.mix[e] })),
+  ...Object.entries(recordings).map(([e, r]) => ({ key: `own:${e}`, kind: 'voice', name: `Your ${SHORT[e]}`, t: r })),
+].sort((a, b) => (b.t.at ?? 0) - (a.t.at ?? 0));
+// The one button for everything shows "playing" while any sound is.
+const allPaused = () => tracks().every((x) => x.t.paused);
+// In the collection the timeline is someone's finished soundscape: to look at, not to change.
+const fixed = () => state.tab === 'collection';
+const songNow = () => state.songs.find((x) => x.id === state.song);
+// What the timeline shows: my own sounds, or the sounds of the soundscape playing from the collection.
+const lanes = () => (state.song === 'mine' || !songNow() ? tracks() : songNow().players.filter((p) => !p.muted).map((p) => {
+  const e = p.sound.split('.')[1], voice = VOICES[e].find((v) => v.v === p.variant) ?? VOICES[e][0];
+  return { key: e, kind: voice.draw, name: voice.name, t: { paused: false, span: [p.from ?? 0, p.to ?? 1] } };
+}));
+// Whether what is playing has been paused, and the one button that says so, wherever it is shown.
+const stopped = () => (state.song === 'mine' ? allPaused() : state.hold);
+function togglePlay() {
+  if (state.song === 'mine') return setPaused(!allPaused());
+  state.hold = !state.hold;
+  renderSongs();
+}
+const playButton = (name, t) => `<button class="play ${t.paused ? 'paused' : ''}" title="${t.paused ? 'Play' : 'Pause'}" aria-label="${t.paused ? 'Play' : 'Pause'} ${esc(name)}"></button>`;
+// A sound's picture and name: pressing it goes to that thing in the painting, if it has a hotspot.
+const goButton = (key, kind, name, also = '') => `<button class="go ${also}" ${HOT.includes(key.replace('own:', '')) ? `title="Go to the ${SHORT[key.replace('own:', '')]}"` : 'disabled'}>${icon(kind)}<span>${esc(name)}</span></button>`;
+function renderRows() {
+  const list = tracks();
+  $('#rows').innerHTML = list.map(({ key, kind, name, t }) => `
+    <div class="row" data-key="${key}">
+      ${playButton(name, t)}
+      ${goButton(key, kind, name)}
+      <input type="range" min="0" max="1" step="0.01" value="${t.gain}" style="--fill: ${t.gain * 100}%" aria-label="Volume of ${esc(name)}" />
+      <button class="remove" title="Remove" aria-label="Remove ${esc(name)}">&times;</button>
+    </div>`).join('') || '<p class="quiet">Nothing added yet.</p>';
+  $('#count').textContent = `${list.length} sound${list.length === 1 ? '' : 's'}`;
+  $('#collect').disabled = !list.length;
+  renderSongs();
+  renderTimeline();
+}
+// The one button: pause every sound, or play them all.
+function setPaused(paused) {
+  for (const { t } of tracks()) t.paused = paused;
   mixChanged();
   renderPanel();
+}
+$('#options').addEventListener('click', (ev) => {
+  const button = ev.target.closest('.opt');
+  if (!button || !state.alone) return;
+  if (button.dataset.pick === undefined) {
+    // "Your sound" opens, and a second press goes back.
+    if (state.speaking) endVoice(); else state.speaking = true;
+  } else {
+    endVoice();
+    state.preview = Number(button.dataset.pick);
+  }
+  renderPanel();
 });
-$('#volume input').addEventListener('input', (ev) => {
+$('#close').addEventListener('click', stepBack);
+$('#add').addEventListener('click', () => {
   if (!state.alone) return;
-  state.mix[state.alone].gain = Number(ev.target.value);
+  Object.assign(state.mix[state.alone], { pick: state.preview, added: true, paused: false, at: Date.now() });
+  mixChanged();
+  renderPanel();
+  fold(false); // open the list, so the sound is seen arriving in it
+});
+const trackOf = (key) => (key.startsWith('own:') ? recordings[key.slice(4)] : state.mix[key]);
+function onTrackClick(ev) {
+  const key = ev.target.closest('[data-key]')?.dataset.key, button = ev.target.closest('button');
+  if (!key || !button) return;
+  // Its name: go to that thing in the painting. From the collection that is only a look: step in, or back out again.
+  if (button.classList.contains('go') && fixed()) {
+    const e = key.replace('own:', ''), there = state.focus.element === e && state.focus.amount > 0.5;
+    state.focus = { element: e, amount: there ? 0 : 1 };
+    for (const st of Object.values(stages)) st?.focus(id(e), state.focus.amount);
+    return;
+  }
+  if (fixed()) return;
+  if (button.classList.contains('go')) return setFocus(key.replace('own:', ''), 1);
+  if (button.classList.contains('remove')) {
+    if (key.startsWith('own:')) { silence(key.slice(4)); delete recordings[key.slice(4)]; }
+    else state.mix[key].added = false;
+  } else trackOf(key).paused = !trackOf(key).paused;
+  mixChanged();
+  renderPanel();
+}
+$('#rows').addEventListener('click', onTrackClick);
+$('#laneRows').addEventListener('click', onTrackClick);
+$('#rows').addEventListener('input', (ev) => {
+  const key = ev.target.closest('.row')?.dataset.key;
+  if (!key) return;
+  trackOf(key).gain = Number(ev.target.value);
   ev.target.style.setProperty('--fill', `${ev.target.value * 100}%`);
   mixChanged();
 });
-$('#pause').addEventListener('click', () => {
-  state.paused = !state.paused;
-  if (state.alone) { if (state.paused) scape.stop(); else scape.start(); }
-  $('#pause').classList.toggle('paused', state.paused);
+document.querySelectorAll('.all').forEach((b) => b.addEventListener('click', togglePlay));
+// Fold the list away to leave just the bar, or bring it back.
+function fold(folded) {
+  $('#mine').classList.toggle('folded', folded);
+  $('#fold').setAttribute('aria-expanded', !folded);
+}
+$('#fold').addEventListener('click', (ev) => { ev.stopPropagation(); fold(!$('#mine').classList.contains('folded')); });
+// The whole bar opens and closes it (all but the pause button).
+// A click on the name waits a moment first, in case it is the first of two: a double click renames the soundscape.
+let nameClick;
+$('#master').addEventListener('click', (ev) => {
+  if (ev.target.closest('button') || $('#name').isContentEditable) return;
+  const toggle = () => fold(!$('#mine').classList.contains('folded'));
+  clearTimeout(nameClick);
+  if (ev.target.id === 'name') nameClick = setTimeout(toggle, 280); else toggle();
 });
+// Renaming: Enter or a click elsewhere keeps the new name, Escape puts the old one back.
+$('#name').addEventListener('dblclick', () => {
+  clearTimeout(nameClick);
+  const el = $('#name'), was = el.textContent;
+  if (el.isContentEditable) return;
+  el.contentEditable = 'plaintext-only';
+  el.focus();
+  getSelection().selectAllChildren(el);
+  const done = (keep) => {
+    el.removeEventListener('keydown', key);
+    el.removeEventListener('blur', blur);
+    el.removeAttribute('contenteditable');
+    el.textContent = state.name = (keep && el.textContent.replace(/\s+/g, ' ').trim().slice(0, 40)) || was;
+    el.scrollLeft = 0;
+  };
+  const key = (ev) => {
+    ev.stopPropagation(); // typing is not walking
+    if (ev.key === 'Enter' || ev.key === 'Escape') { ev.preventDefault(); done(ev.key === 'Enter'); }
+  };
+  const blur = () => done(true);
+  el.addEventListener('keydown', key);
+  el.addEventListener('blur', blur);
+});
+// So does the open list's own title (all but its timeline button).
+$('#list .mine').addEventListener('click', (ev) => { if (!ev.target.closest('button')) fold(true); });
+// Looking or walking around the painting: leave the thing being visited, and fold the list out of the way.
+function roam() {
+  if (state.phase !== 'in') return;
+  if (state.focus.amount > 0.02) stepBack();
+  tuck();
+}
+// Fold away whichever list is open, to leave the painting clear.
+function tuck() {
+  if (state.tab === 'collection') foldSongs(true);
+  else if (!$('#mine').classList.contains('folded')) fold(true);
+}
+
+// ---------- the timeline: when in the loop each sound plays ----------
+
+const SHORTEST = 5; // seconds: a bar cannot be made shorter than this
+const loopSeconds = () => player.track?.seconds ?? home?.seconds ?? 60;
+const clock = (seconds) => { const r = Math.round(seconds); return `${Math.floor(r / 60)}:${String(r % 60).padStart(2, '0')}`; };
+// Which of the bottom panels is showing: the list, the timeline, or (in the collection) neither.
+function showPanels() {
+  const inside = state.phase === 'in', mine = inside && state.tab === 'soundscape', theirs = inside && state.tab === 'collection';
+  $('#mine').classList.toggle('on', mine && !state.timeline);
+  $('#collection').classList.toggle('on', theirs && !state.timeline);
+  placeCoach();
+  $('#timeline').classList.toggle('on', inside && state.timeline);
+  $('#timeline').classList.toggle('fixed', fixed());
+  renderTimeline();
+}
+// The outline of a sound across the whole loop, as loudness 0 to 1 in `bins` steps.
+function outline(key, bins) {
+  const out = new Float32Array(bins);
+  if (key.startsWith('own:')) {
+    // A recording: it repeats for as long as the loop runs.
+    const b = recordings[key.slice(4)]?.buffer;
+    if (!b) return out;
+    const d = b.getChannelData(0), per = (loopSeconds() / bins) * b.sampleRate;
+    for (let i = 0; i < bins; i++) {
+      const start = Math.floor(i * per) % d.length, end = Math.min(d.length, start + Math.max(1, Math.floor(per)));
+      for (let k = start; k < end; k += 32) out[i] = Math.max(out[i], Math.abs(d[k]));
+    }
+  } else {
+    // A part of the composed piece: its recordings, the louder of them at each moment.
+    for (const st of ((player.track ?? player.loaded.get(home?.id))?.stems ?? []).filter((x) => x.element === key)) {
+      const span = (loopSeconds() / st.buffer.duration) * st.peaks.length;
+      for (let i = 0; i < bins; i++) out[i] = Math.max(out[i], st.peaks[Math.min(st.peaks.length - 1, Math.floor((i / bins) * span))]);
+    }
+  }
+  const top = Math.max(...out) || 1;
+  return out.map((x) => x / top);
+}
+// Draw that outline as thin upright strokes, the full width of the lane. Each bar shows the stretch of it it covers.
+function drawWave(canvas, key, width) {
+  const k = Math.min(2, devicePixelRatio || 1), h = canvas.parentElement.clientHeight || 32, step = 3, n = Math.max(1, Math.floor(width / step));
+  canvas.width = Math.round(width * k);
+  canvas.height = Math.round(h * k);
+  canvas.style.width = `${width}px`;
+  const g = canvas.getContext('2d'), wave = outline(key, n);
+  g.scale(k, k);
+  g.fillStyle = 'rgba(29, 43, 82, 0.72)';
+  for (let i = 0; i < n; i++) {
+    const tall = Math.max(1.5, Math.sqrt(wave[i]) * (h - 8));
+    g.fillRect(i * step, (h - tall) / 2, 1.6, tall);
+  }
+}
+function placeBar(bar, [from, to]) {
+  bar.style.left = `${from * 100}%`;
+  bar.style.width = `${(to - from) * 100}%`;
+  // The sound wave stays where it is in time while the bar moves over it.
+  bar.querySelector('canvas').style.left = `${-from * bar.parentElement.clientWidth}px`;
+  bar.querySelector('b').textContent = clock((to - from) * loopSeconds());
+}
+function renderTimeline() {
+  if (!state.timeline || drag) return;
+  const total = loopSeconds();
+  $('#loop').textContent = `${clock(total)} loop`;
+  $('#ruler').innerHTML = [0, 0.25, 0.5, 0.75, 1].map((u) => `<span style="left: ${u * 100}%">${clock(u * total)}</span>`).join('');
+  const list = lanes(), still = fixed();
+  $('#tl-title').textContent = still ? (state.song === 'mine' ? 'Your soundscape' : songNow()?.title ?? 'Timeline') : 'Timeline';
+  $('#tl-tip').textContent = still ? 'Press a sound to see where it was found.' : 'Drag a bar to delay it. Drag an edge to shorten it.';
+  $('#laneRows').innerHTML = list.map(({ key, kind, name, t }, i) => `
+    <div class="lane ${t.paused ? 'off' : ''}" data-key="${key}" style="--i: ${i}">
+      ${still ? '<span></span>' : playButton(name, t)}
+      ${goButton(key, kind, name, 'name')}
+      <div class="track"><div class="clip"><canvas class="wave" aria-hidden="true"></canvas><i class="edge" data-edge="from"></i><b></b><i class="edge" data-edge="to"></i></div></div>
+    </div>`).join('') || '<p class="quiet">Nothing added yet.</p>';
+  document.querySelectorAll('#laneRows .lane').forEach((lane, i) => {
+    drawWave(lane.querySelector('.wave'), lane.dataset.key, lane.querySelector('.track').clientWidth);
+    placeBar(lane.querySelector('.clip'), (list[i].t.span ??= [0, 1]));
+  });
+}
+// The timeline grows out of the "Your soundscape" panel and shrinks back into it:
+// it is cut to that panel's outline at one end of the move and whole at the other.
+const stillness = matchMedia('(prefers-reduced-motion: reduce)');
+let opening, moving, fading;
+function morph(open) {
+  fading?.cancel();
+  moving?.cancel();
+  fading = null;
+  if (stillness.matches) return (moving = null);
+  const m = $(fixed() ? '#collection' : '#mine').getBoundingClientRect(), t = $('#timeline').getBoundingClientRect();
+  const small = `inset(${m.top - t.top}px ${t.right - m.right}px ${t.bottom - m.bottom}px ${m.left - t.left}px round 22px)`;
+  const whole = 'inset(-40px -40px -40px -40px round 22px)'; // wide of the edges, so its shadow shows
+  return (moving = $('#timeline').animate({ clipPath: open ? [small, whole] : [whole, small] }, { duration: open ? 520 : 420, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)', fill: open ? 'none' : 'forwards' }));
+}
+addEventListener('resize', () => renderTimeline());
+for (const b of [$('#open-timeline'), $('#view-timeline')]) b.addEventListener('click', () => {
+  state.timeline = true;
+  // Its contents fade in, the lanes rise and the bars draw out only on opening, not each time they are redrawn.
+  $('#timeline').classList.remove('closing');
+  $('#timeline').classList.add('opening');
+  clearTimeout(opening);
+  opening = setTimeout(() => $('#timeline').classList.remove('opening'), 1300);
+  showPanels();
+  morph(true);
+});
+$('#close-timeline').addEventListener('click', () => {
+  state.timeline = false;
+  clearTimeout(opening);
+  $('#timeline').classList.remove('opening');
+  $('#timeline').classList.add('closing'); // stays in view while it shrinks, with the panel back underneath
+  // It shrinks back into the open list, which is unfolded at once, before the panel is measured.
+  const panel = $(fixed() ? '#collection' : '#mine');
+  panel.classList.add('instant');
+  if (fixed()) foldSongs(false); else fold(false);
+  showPanels();
+  panel.getBoundingClientRect();
+  panel.classList.remove('instant');
+  const done = () => $('#timeline').classList.remove('closing');
+  const move = morph(false);
+  if (!move) return done();
+  // Over the last part of the move it fades away, leaving the panel that was underneath.
+  fading = $('#timeline').animate({ opacity: [1, 1, 0], offset: [0, 0.45, 1] }, { duration: 420, fill: 'forwards' });
+  move.onfinish = done;
+});
+
+// The yellow marker can be dragged along the loop, and a press on the times above it jumps there.
+// The sound waits while it is held and goes on from wherever it is let go.
+let scrub = null;
+function scrubTo(ev) {
+  const box = $('#lanes .over').getBoundingClientRect();
+  player.seek(clamp((ev.clientX - box.left) / box.width) * loopSeconds());
+  $('#playhead').style.left = `${(player.time / loopSeconds()) * 100}%`;
+}
+for (const el of [$('#playhead'), $('#ruler')]) {
+  el.addEventListener('pointerdown', (ev) => {
+    if (!player.track) return;
+    scrub = el;
+    el.setPointerCapture(ev.pointerId);
+    $('#playhead').classList.add('held');
+    scrubTo(ev);
+    ev.preventDefault();
+  });
+  el.addEventListener('pointermove', (ev) => { if (scrub === el) scrubTo(ev); });
+  const letGo = () => { if (scrub === el) { scrub = null; $('#playhead').classList.remove('held'); } };
+  el.addEventListener('pointerup', letGo);
+  el.addEventListener('pointercancel', letGo);
+}
+
+// Dragging a bar moves it along the loop; dragging one of its edges shortens or lengthens it.
+let drag = null;
+$('#laneRows').addEventListener('pointerdown', (ev) => {
+  const bar = ev.target.closest('.clip');
+  if (!bar || fixed()) return;
+  const t = trackOf(bar.closest('.lane').dataset.key);
+  drag = { bar, t, edge: ev.target.dataset.edge ?? null, x: ev.clientX, span: [...t.span], width: bar.parentElement.clientWidth };
+  bar.setPointerCapture(ev.pointerId);
+  bar.classList.add('held');
+  bar.classList.toggle('sizing', !!drag.edge);
+  ev.preventDefault();
+});
+$('#laneRows').addEventListener('pointermove', (ev) => {
+  if (!drag) return;
+  const d = (ev.clientX - drag.x) / drag.width, [from, to] = drag.span, least = Math.min(1, SHORTEST / loopSeconds());
+  if (drag.edge === 'from') drag.t.span = [clamp(from + d, 0, to - least), to];
+  else if (drag.edge === 'to') drag.t.span = [from, clamp(to + d, from + least, 1)];
+  else { const start = clamp(from + d, 0, 1 - (to - from)); drag.t.span = [start, start + (to - from)]; }
+  placeBar(drag.bar, drag.t.span);
+  if (state.song === 'mine') player.setMix(members(), true);
+});
+const drop = () => {
+  if (!drag) return;
+  drag.bar.classList.remove('held', 'sizing');
+  drag = null;
+  mixChanged();
+};
+$('#laneRows').addEventListener('pointerup', drop);
+$('#laneRows').addEventListener('pointercancel', drop);
+
+// ---------- your voice: record up to ten seconds, which then loops in the soundscape ----------
+
+const recordings = {};   // element -> { buffer, gain, paused, source, amp }. Kept until the page is closed.
+let tape = null;         // the recording in progress
+
+async function startVoice() {
+  const element = state.alone;
+  if (tape || !element) return;
+  const mine = (tape = { element, chunks: [] });
+  try {
+    await wake();
+    mine.stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+  } catch {
+    if (tape === mine) tape = null;
+    return toast('The microphone could not be opened.');
+  }
+  // Closed while the browser was still asking for the microphone.
+  if (tape !== mine) return mine.stream.getTracks().forEach((t) => t.stop());
+  // Three, two, one: time to draw breath. Leaving "Your sound" meanwhile calls it off.
+  // The count is shown in the button that was pressed.
+  for (const n of [3, 2, 1]) {
+    $('#record-label').textContent = `Recording in ${n}`;
+    await wait(1000);
+    if (tape !== mine) return;
+  }
+  $('#record-label').textContent = 'Record a sound';
+  mine.input = engine.ctx.createMediaStreamSource(mine.stream);
+  mine.meter = engine.ctx.createAnalyser();
+  mine.meter.fftSize = 512;
+  mine.input.connect(mine.meter);
+  mine.data = new Float32Array(mine.meter.fftSize);
+  mine.bars = [];
+  mine.recorder = new MediaRecorder(mine.stream);
+  mine.recorder.ondataavailable = (ev) => mine.chunks.push(ev.data);
+  mine.recorder.onstop = () => keepVoice(mine);
+  mine.recorder.start();
+  mine.at = performance.now();
+  mine.timer = setTimeout(finishVoice, LONGEST * 1000);
+  $('#panel').classList.add('recording');
+  drawTape();
+}
+function release(t) {
+  clearTimeout(t.timer);
+  t.input?.disconnect();
+  t.stream?.getTracks().forEach((track) => track.stop());
+  $('#panel').classList.remove('recording');
+  $('#record-label').textContent = 'Record a sound';
+}
+// The stop button, or ten seconds up: keep what was recorded.
+function finishVoice() {
+  if (tape?.recorder?.state === 'recording') tape.recorder.stop();
+}
+async function keepVoice(mine) {
+  if (tape !== mine) return;
+  tape = null;
+  release(mine);
+  try {
+    const buffer = await engine.ctx.decodeAudioData(await new Blob(mine.chunks, { type: mine.recorder.mimeType }).arrayBuffer());
+    silence(mine.element);
+    recordings[mine.element] = { buffer, gain: 0.8, paused: false, span: [0, 1], at: Date.now() };
+    fold(false); // open the list, so the new sound is seen arriving in it
+  } catch { toast('That recording did not work. Try again.'); }
+  state.speaking = false;
+  mixChanged();
+  renderPanel();
+}
+// Leave "Your sound", throwing away anything half recorded.
+function endVoice() {
+  state.speaking = false;
+  const mine = tape;
+  if (!mine) return;
+  tape = null;
+  release(mine);
+  if (mine.recorder?.state === 'recording') mine.recorder.stop();
+}
+$('#record').addEventListener('click', startVoice);
+$('#stop').addEventListener('click', finishVoice);
+
+function silence(element) {
+  const r = recordings[element];
+  if (!r?.source) return;
+  r.source.stop();
+  r.source = r.amp = null;
+}
+// Called every frame: start, stop and level the recordings in the soundscape.
+function playVoices() {
+  const open = engine.ready && state.phase === 'in' && state.tab === 'soundscape' && state.song === 'mine' && !state.alone;
+  for (const [element, r] of Object.entries(recordings)) {
+    if (!open || r.paused) { silence(element); continue; }
+    if (!r.source) {
+      r.source = engine.ctx.createBufferSource();
+      r.source.buffer = r.buffer;
+      r.source.loop = true;
+      r.amp = engine.ctx.createGain();
+      r.amp.gain.value = 0;
+      r.source.connect(r.amp).connect(engine.out);
+      r.source.start();
+    }
+    const u = player.track ? player.time / player.track.seconds : 0, within = u >= r.span[0] && u <= r.span[1];
+    r.amp.gain.setTargetAtTime(within ? r.gain / 0.8 : 0, engine.ctx.currentTime, 0.2);
+  }
+}
+
+// The moving bars and the clock while recording.
+function drawTape() {
+  if (!tape?.recorder) return;
+  const seconds = Math.min(LONGEST, (performance.now() - tape.at) / 1000);
+  tape.meter.getFloatTimeDomainData(tape.data);
+  let peak = 0;
+  for (const x of tape.data) peak = Math.max(peak, Math.abs(x));
+  const c = $('#wave'), g = c.getContext('2d'), n = 15, gap = c.width / n;
+  // One new bar every tenth of a second; the empty places show as dots.
+  if (seconds * 10 >= tape.bars.length) tape.bars.push(peak);
+  const shown = tape.bars.slice(-(n - 4));
+  g.clearRect(0, 0, c.width, c.height);
+  g.fillStyle = '#fff';
+  for (let i = 0; i < n; i++) {
+    const loud = shown[i], tall = loud === undefined ? 10 : 18 + Math.min(1, loud * 3) * (c.height - 18);
+    g.globalAlpha = loud === undefined ? 0.45 : 1;
+    g.beginPath();
+    g.roundRect(i * gap + (gap - 10) / 2, (c.height - tall) / 2, 10, tall, 5);
+    g.fill();
+  }
+  g.globalAlpha = 1;
+  $('#elapsed').textContent = `0:${String(Math.floor(seconds)).padStart(2, '0')}`;
+  $('#progress').style.width = `${(seconds / LONGEST) * 100}%`;
+  requestAnimationFrame(drawTape);
+}
 
 // The moving picture beside each sound. The chosen sound's picture follows its
 // loudness (level, 0 to 1); the others rest.
@@ -208,7 +689,7 @@ function drawPictures(level, dt) {
   }
   pulse.was += (level - pulse.was) * 0.5;
   pulse.dots = pulse.dots.map((d) => d * Math.exp(-dt * 2.6));
-  document.querySelectorAll('#options .opt').forEach((opt) => {
+  document.querySelectorAll('#options .opt[data-pick]').forEach((opt) => {
     const c = opt.querySelector('canvas'), g = c.getContext('2d'), w = c.width, h = c.height, live = opt.classList.contains('on');
     const loud = live ? Math.min(1, level * 1.6) : 0;
     g.clearRect(0, 0, w, h);
@@ -257,41 +738,129 @@ async function buildSongs() {
   const tracks = (await player.list()).filter((t) => t.artwork === ART.id);
   home = tracks.find((t) => t.default);
   const everyone = ELEMENTS.map((e) => ({ sound: id(e), variant: VOICES[e][0].v, gain: 0.8, muted: false, solo: false }));
+  // A few more, made from the piece's own recordings: which sound each thing makes, how loud, and when in the loop.
+  const made = (idOf, title, parts) => ({
+    id: idOf, title, base: home.id,
+    players: Object.entries(parts).map(([e, [pick, gain = 0.8, from = 0, to = 1]]) => ({ sound: id(e), variant: VOICES[e][pick].v, gain, from, to, muted: false, solo: false })),
+  });
+  const more = [
+    made('made-bells', 'Bells at midnight', { steeple: [2, 0.9], stars: [2, 0.7, 0.15, 1], moon: [2, 0.6], village: [0, 0.5, 0.5, 0.9] }),
+    made('made-storm', 'Storm over Saint-Rémy', { sky: [1, 0.9], cypress: [2, 0.8, 0, 0.75], village: [1, 0.6, 0.3, 0.8], steeple: [1, 0.5, 0.55, 1] }),
+    made('made-quiet', 'Quiet hours', { moon: [1, 0.8], stars: [1, 0.6, 0.2, 0.9], cypress: [1, 0.5, 0.4, 1] }),
+  ];
+  // The ones added here come first, the newest at the top; then the ones the painting came with.
   state.songs = [
-    ...tracks.filter((t) => !t.default).map((t) => ({ id: t.id, title: t.title, maker: t.maker, base: t.id, players: everyone })),
-    ...load('sc.pool', []).filter((t) => t.players?.every((p) => SOUNDS[p.sound]?.artwork === ART.id)).map((t, i) => ({
+    ...pool.filter((t) => t.players?.every((p) => SOUNDS[p.sound]?.artwork === ART.id)).map((t, i) => ({
       id: `pool-${i}`, title: t.title, maker: t.maker, base: t.base ?? home.id,
       players: t.players.map((p) => ({ variant: 0, gain: 0.8, muted: false, solo: false, ...p })),
-    })),
+    })).reverse(),
+    ...more,
+    ...tracks.filter((t) => !t.default).map((t) => ({ id: t.id, title: t.title, maker: t.maker, base: t.id, players: everyone })),
   ];
   renderSongs();
 }
+// The collection: everyone's soundscapes. Under the list, the one that is playing.
+const sounds = (n) => `${n} sound${n === 1 ? '' : 's'}`;
 function renderSongs() {
+  // The row last chosen stays chosen, playing or not. Only the one that is playing shows a pause button.
+  state.pick = state.songs.some((s) => s.id === state.pick) ? state.pick : state.songs[0]?.id;
   $('#songs').innerHTML = state.songs.map((s) => `
-    <button data-song="${s.id}" class="${s.id === state.song ? 'on' : ''}"><i></i><span><b>${esc(s.title)}</b><small>${esc(s.maker ?? '')}</small></span></button>`).join('');
+    <div class="song ${s.id === state.pick ? 'on' : ''}" data-song="${s.id}">
+      ${playButton(s.title, { paused: !(s.id === state.song && !state.hold) })}
+      <button class="pick"><span>${esc(s.title)}</span><small>${sounds(s.players.filter((p) => !p.muted).length)}</small></button>
+    </div>`).join('');
+  for (const b of document.querySelectorAll('.all')) b.classList.toggle('paused', stopped());
 }
+// A press on a row, or on its button, plays that one and stops any other. The button of the one playing pauses it.
 $('#songs').addEventListener('click', (ev) => {
   const song = ev.target.closest('[data-song]')?.dataset.song;
-  if (song) playSong(song);
+  if (!song) return;
+  const playing = song === state.song && !state.hold;
+  state.pick = song;
+  state.hold = playing && !!ev.target.closest('.play');
+  if (song !== state.song) playSong(song); else renderSongs();
 });
-$('#keep').addEventListener('click', async () => {
-  const mine = load('sc.pool', []);
-  mine.push({ title: `Starry Night, take ${mine.length + 1}`, maker: 'added by you just now', base: home.id, players: members().map(({ sound, variant, gain }) => ({ sound, variant, gain })) });
-  save('sc.pool', mine);
+// It folds like "Your soundscape": a press on its title, leaving the title alone.
+function foldSongs(folded) {
+  $('#collection').classList.toggle('folded', folded);
+  $('#songs-fold').setAttribute('aria-expanded', !folded);
+}
+$('#songs-fold').addEventListener('click', (ev) => { ev.stopPropagation(); foldSongs(!$('#collection').classList.contains('folded')); });
+$('#collection .songs-head').addEventListener('click', (ev) => { if (!ev.target.closest('button')) foldSongs(!$('#collection').classList.contains('folded')); });
+// The bar at the top of the collection: dragged up, the list grows taller, as far as the header or the end of the list; down, shorter.
+// It never goes shorter than the list is when the tab is first opened.
+let sizing = null, songsLeast = null;
+$('#songs-grip').addEventListener('pointerdown', (ev) => {
+  const list = $('#songs'), panel = $('#collection').getBoundingClientRect(), under = $('header').getBoundingClientRect().bottom;
+  if (!$('#collection').style.getPropertyValue('--songs-height')) songsLeast = list.clientHeight; // not yet dragged: this is its own size
+  sizing = { y: ev.clientY, height: list.clientHeight, most: Math.min(list.scrollHeight, list.clientHeight + Math.max(0, panel.top - under)) };
+  ev.currentTarget.setPointerCapture(ev.pointerId);
+  ev.currentTarget.classList.add('held');
+  ev.preventDefault();
+});
+$('#songs-grip').addEventListener('pointermove', (ev) => {
+  if (sizing) $('#collection').style.setProperty('--songs-height', `${clamp(sizing.height + sizing.y - ev.clientY, Math.min(songsLeast ?? 0, sizing.most), Math.max(songsLeast ?? 0, sizing.most))}px`);
+});
+for (const type of ['pointerup', 'pointercancel']) $('#songs-grip').addEventListener(type, (ev) => { sizing = null; ev.currentTarget.classList.remove('held'); });
+
+async function share() {
+  const mine = pool;
+  mine.push({ title: state.name ?? `Starry Night, take ${mine.length + 1}`, maker: 'added by you just now', base: home.id, players: added().filter((e) => !state.mix[e].paused).map((e) => member(e)).map(({ sound, variant, gain, from, to }) => ({ sound, variant, gain, from, to })) });
   await buildSongs();
   toast('Your soundscape is in the collection.');
-});
+}
+$('#collect').addEventListener('click', () => share());
 
+// Changing tabs, one panel becomes the other: they share a corner, so the first's outline slides to the
+// second's height while what was in it fades out and what is in the second fades in.
+let swapping = [];
+function swapPanels(from, to) {
+  swapping.forEach((a) => a.cancel());
+  swapping = [];
+  if (stillness.matches || !from || !to || from === to) return;
+  const f = from.getBoundingClientRect(), t = to.getBoundingClientRect();
+  if (!f.height || !t.height) return;
+  const cut = (top) => `inset(${top}px -40px -40px -40px round 22px)`; // wide of the other edges, so its shadow shows
+  const ease = 'cubic-bezier(0.2, 0.8, 0.2, 1)', time = 380, grows = t.height >= f.height;
+  const run = (el, frames, options) => swapping.push(el.animate(frames, { easing: ease, ...options }));
+  const insides = (el, frames, options) => [...el.children].forEach((c) => run(c, frames, { easing: 'ease', ...options }));
+  if (grows) {
+    // The new one is there at once, cut down to the old one's outline, and opens out.
+    run(from, { opacity: [0, 0] }, { duration: time });
+    run(to, { opacity: [1, 1], clipPath: [cut(t.height - f.height), cut(-40)] }, { duration: time });
+    insides(to, { opacity: [0, 1] }, { duration: time, delay: 60, fill: 'backwards' });
+  } else {
+    // The old one closes down to the new one's outline, and only then is the new one there.
+    run(from, { opacity: [1, 1], clipPath: [cut(-40), cut(f.height - t.height)] }, { duration: time });
+    insides(from, { opacity: [1, 0] }, { duration: time * 0.6, fill: 'forwards' });
+    run(to, { opacity: [0, 0] }, { duration: time });
+    insides(to, { opacity: [0, 1] }, { duration: 220, delay: time, fill: 'backwards' });
+  }
+}
 function setTab(tab) {
+  const panels = [$('#mine'), $('#collection')], from = panels.find((el) => el.classList.contains('on'));
   state.tab = tab;
+  state.timeline = false; // each tab opens on its list
+  $('#timeline').classList.remove('opening', 'closing');
   document.querySelectorAll('#tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === tab));
-  $('#collection').classList.toggle('on', tab === 'collection');
+  // The two swap with no fade of their own: the move between them is drawn by swapPanels.
+  panels.forEach((el) => el.classList.add('instant'));
+  showPanels();
+  swapPanels(from, panels.find((el) => el.classList.contains('on')));
+  requestAnimationFrame(() => panels.forEach((el) => el.classList.remove('instant')));
   if (tab === 'collection') {
     stepBack();
     hearAll();
     coach('');
-    if (state.song === 'mine' && state.songs.length) playSong(state.songs[0].id);
-  } else if (state.song !== 'mine') playSong('mine');
+    // The visitor's own soundscape stops. The one last chosen here is still chosen, and waits, paused.
+    state.hold = true;
+    renderSongs();
+    if (state.pick) playSong(state.pick);
+  } else {
+    stepBack(); // a look taken from someone's timeline ends with it
+    // The collection's stops, and the visitor's own is back as it was left: playing, or paused.
+    if (state.song !== 'mine') playSong('mine');
+  }
 }
 $('#tabs').addEventListener('click', (ev) => { if (ev.target.dataset.tab) setTab(ev.target.dataset.tab); });
 
@@ -309,7 +878,7 @@ function fetchMoma() {
     box.className = 'stagebox';
     box.dataset.kind = 'moma';
     $('#stages').appendChild(box);
-    const stageM = new MomaStage(box, { onTap });
+    const stageM = new MomaStage(box, { onTap, onRoam: roam, onHover: (sound) => { const e = sound?.split('.')[1]; state.hover = HOT.includes(e) ? e : null; hint(state.hover && state.focus.amount < 0.02 ? SOUNDS[sound].label : ''); } });
     momaAsked = stageM.load(MOMA_MODEL, Object.fromEntries(HOT.map((e) => [id(e), [...DOTS[e], REACH[e]]]))).then((ok) => {
       if (ok) { stages.moma = stageM; stageM.focus(state.focus.element && id(state.focus.element), state.focus.amount); }
       else box.remove();
@@ -324,25 +893,27 @@ async function setView(view) {
     fetchMoma().then((ok) => { if (!ok && state.view === 'moma') toast("MoMA's model could not be reached. Showing the painting flat."); });
   }
   state.view = view;
-  document.querySelectorAll('#views button').forEach((b) => b.classList.toggle('on', b.dataset.view === view));
+  // The one thing in the menus that differs between the two views: this button, which names the other one.
+  $('#original span').textContent = view === 'moma' ? 'See walkthrough' : 'See original';
+  $('#original .to-walk').toggleAttribute('hidden', view !== 'moma');
+  $('#original .to-original').toggleAttribute('hidden', view === 'moma');
   showStage();
   if (view === 'moma') { await fetchMoma(); showStage(); }
 }
-$('#views').addEventListener('click', (ev) => { if (ev.target.dataset.view) setView(ev.target.dataset.view); });
+$('#original').addEventListener('click', () => setView(state.view === 'moma' ? 'world' : 'moma'));
 // Which picture is on screen: the world, MoMA's model, or the flat painting standing in for either.
 const kindShown = () => (state.view === 'moma' ? (stages.moma ? 'moma' : 'flat') : stages.world ? 'world' : 'flat');
 function showStage() {
   const kind = kindShown();
   document.querySelectorAll('.stagebox').forEach((b) => b.classList.toggle('active', b.dataset.kind === kind));
-  // Sketchfab's viewer shows the model's title and the museum's name at the top left, where our own name sits.
   document.body.classList.toggle('view-moma', kind === 'moma');
 }
 
-// While one thing is being visited, a click anywhere else goes back to the whole painting.
+// While one thing is being visited, a click on it again, or anywhere else, goes back to the whole painting.
 function onTap(sound) {
   const e = sound?.split('.')[1] ?? null;
   if (state.tab !== 'soundscape') return;
-  if (state.focus.amount > 0.02) { if (e !== state.focus.element) stepBack(); }
+  if (state.focus.amount > 0.02) stepBack();
   else if (HOT.includes(e)) setFocus(e, 1);
 }
 
@@ -352,8 +923,10 @@ async function buildStages() {
   const opts = {
     // Only things with a hotspot can be visited, and only one at a time.
     onTap,
+    clickable: (sound) => HOT.includes(sound?.split('.')[1]) && !sound.endsWith('.village'),
     onHover: (sound) => { const e = sound?.split('.')[1]; state.hover = HOT.includes(e) ? e : null; hint(state.hover && state.focus.amount < 0.02 ? SOUNDS[sound].label : ''); },
-    onWheel: (dy) => crank(-dy * 0.0016),
+    onWheel: (dy) => { crank(-dy * 0.0016); tuck(); },
+    onRoam: roam,
   };
   const box = (kind) => { const b = document.createElement('div'); b.className = 'stagebox'; b.dataset.kind = kind; $('#stages').appendChild(b); return b; };
   // The painting as it hangs, with the same hotspots.
@@ -365,7 +938,9 @@ async function buildStages() {
   const world = new Stage(box('world'), opts);
   if (await world.load(ART.scene)) {
         world.placeDots(Object.fromEntries(HOT.map((e) => [id(e), DOTS[e]])), { [id('sky')]: /^hs_sky_swirl_a/, [id('stars')]: 'anchor', [id('moon')]: /^hs_moon$/ });
+    world.setLimits({ keep: id('cypress'), near: id('steeple'), top: /^hs_stars/, inset: () => $('#tabs').getBoundingClientRect().bottom });
     stages.world = world;
+    if (state.phase === 'in') world.arrive();
   } else {
     world.renderer.domElement.parentElement.remove();
     world.renderer.dispose();
@@ -378,8 +953,20 @@ function hint(text) {
   $('#hint').classList.toggle('on', !!text);
 }
 $('#stages').addEventListener('pointermove', (ev) => { $('#hint').style.transform = `translate(${ev.clientX + 16}px, ${ev.clientY + 20}px)`; });
+// The coach sits at the foot of the picture, in the middle. Where "Your soundscape" is in its way, it moves up above it.
+function placeCoach() {
+  const el = $('#coach'), mine = $('#mine');
+  el.style.bottom = '';
+  if (!mine.classList.contains('on')) return;
+  const c = el.getBoundingClientRect(), m = mine.getBoundingClientRect();
+  if (c.right < m.left || c.left > m.right || c.bottom < m.top) return;
+  el.style.bottom = `${el.offsetParent.getBoundingClientRect().bottom - m.top + 12}px`;
+}
+new ResizeObserver(placeCoach).observe($('#mine'));
+addEventListener('resize', placeCoach);
 function coach(text) {
   if (text) $('#coach').textContent = text;
+  placeCoach();
   $('#coach').classList.toggle('on', !!text);
 }
 let toastTimer;
@@ -401,6 +988,17 @@ window.addEventListener('keydown', (ev) => {
 
 let camera = null, busy = false;
 const says = (text) => { $('#scanstatus').textContent = text; };
+// The scanner's title sits exactly where the header's is once inside, so it does not move on stepping in.
+function placeTitle() {
+  const el = $('#scanner .title'), h = $('header h1').getBoundingClientRect(), box = $('#scanner').getBoundingClientRect();
+  el.style.left = el.style.top = '';
+  if (!h.height) return; // the header has no title on a narrow screen
+  el.style.left = `${h.left - box.left}px`;
+  el.style.top = `${h.top - box.top}px`;
+}
+placeTitle();
+addEventListener('resize', placeTitle);
+document.fonts?.ready.then(placeTitle);
 // The scanner's recognition runs on the local server, which holds the keys. A hosted copy has none.
 const canRecognise = fetch(`${BASE}/api/scan`).then((r) => r.json()).then((j) => !!j.error).catch(() => false);
 
@@ -474,6 +1072,9 @@ async function enter() {
   camera?.getTracks().forEach((t) => t.stop());
   $('#scanner').classList.add('gone');
   document.body.classList.remove('scanning');
+  renderRows();
+  showPanels();
+  stages.world?.arrive(); // drift slowly into the landscape
   await Promise.all([wake(), ready]);
   await playSong('mine');
   // On a laptop or desktop, start fetching MoMA's model now so the switch to it is instant.
@@ -484,18 +1085,24 @@ async function enter() {
 
 // ---------- every frame ----------
 
-let last = performance.now();
+let last = performance.now(), wasRunning = false;
 function frame(now) {
   const dt = Math.min(0.1, (now - last) / 1000);
   last = now;
-  const playing = state.phase === 'in' && !state.alone && !state.paused;
-  player.target = playing ? 1 : 0;
-  if (state.alone) player.rate *= 0.88; // the rest falls away quickly
+  // With every sound paused the loop itself stops where it is, and so does the timeline's marker.
+  // So does visiting one thing: its own sound is heard alone, and the loop picks up where it was afterwards.
+  const running = state.phase === 'in' && !scrub && performance.now() >= quiet && (state.song !== 'mine' ? !state.hold : !state.alone && !allPaused());
+  if (running !== wasRunning) player.rate = running ? 1 : 0; // at once, with no winding down or up
+  wasRunning = running;
+  player.target = running ? 1 : 0;
+  player.duck = state.speaking ? 0 : 1; // nothing plays while "Your sound" is open
   player.tick();
   scape.tick();
+  playVoices();
   const levels = engine.ready ? { ...player.levels(), ...engine.levels() } : {};
   if (state.phase === 'in') stage()?.update(dt, levels, Math.abs(player.rate) > 0.04 ? player.rate : 1, true);
-  if (state.alone) drawPictures(levels[id(state.alone)] ?? 0, dt);
+  if (state.timeline && player.track) $('#playhead').style.left = `${(player.time / player.track.seconds) * 100}%`;
+  if (state.alone) drawPictures(engine.levels()[id(state.alone)] ?? 0, dt);
   if (state.tab === 'collection') $('#collection').style.setProperty('--level', Math.min(1, Math.max(0, ...Object.values(levels)) * 1.3).toFixed(3));
   requestAnimationFrame(frame);
 }

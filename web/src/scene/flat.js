@@ -102,11 +102,11 @@ export class FlatStage {
       this.frame.style.transformOrigin = `${at.style.left} ${at.style.top}`;
       this.frame.style.transform = k > 0.002 ? `translate(${dx.toFixed(1)}px, ${dy.toFixed(1)}px) scale(${(1 + 0.45 * k).toFixed(3)})` : '';
     }
-    // The light behind each thing: faint and breathing, stronger with its sound and under the pointer.
+    // The light behind each thing: faint and steady.
     for (const h of this.glows ?? []) {
       const level = Math.min(1, levels[h.sound] ?? 0), lit = this.hovered === h.sound ? 1 : 0;
       const shown = (awake ? 1 : 0) * (h.sound === z.sound ? 1 : Math.max(0, 1 - z.now * 2.5));
-      h.el.style.opacity = (shown * Math.min(1, 0.3 + 0.04 * Math.sin(t * 1.6) + 0.2 * level + 0.4 * lit)).toFixed(3);
+      h.el.style.opacity = (shown * 0.35).toFixed(3);
     }
     // The other hotspots fade away while one is being visited.
     for (const s of this.spots) {
@@ -117,8 +117,8 @@ export class FlatStage {
     for (const s of this.spots) {
       const pulse = 0.5 + 0.5 * Math.sin(t * 1.8 + s.phase);
       const level = Math.min(1, (levels[s.sound] ?? 0) + (this.flash.get(s.sound) ?? 0));
-      s.el.style.setProperty('--glow', (awake ? 0.25 + 0.3 * pulse : 0) + level * 0.7);
-      s.el.style.setProperty('--size', 1 + 0.15 * pulse + level * 0.6);
+      s.el.style.setProperty('--glow', awake ? 0.4 : 0);
+      s.el.style.setProperty('--size', 1);
     }
   }
 }

@@ -34,6 +34,9 @@ export class Player {
     this.target = 0;
     this.dir = 1;
     this.sources = null;
+    this.fades = null;         // one gain per playing stem, for fading a stem in or out on its own
+    this.duck = 1;             // 0 to 1: the whole piece turned down, e.g. while recording
+    this.asks = 0;
     this.last = null;
   }
 
@@ -73,6 +76,7 @@ export class Player {
   async voices(id, choice = {}) {
     const track = this.loaded.get(id);
     if (!track?.info.voices) return;
+    const ask = ++this.asks; // if asked again before these have loaded, the later choice wins
     let changed = false;
     await Promise.all(track.stems.map(async (st, i) => {
       const voice = track.info.voices[st.element];
@@ -81,19 +85,53 @@ export class Player {
       if (st.variant === want) return;
       const info = track.info.stems.find((s) => s.element === st.element && s.layer === st.layer && s.variant === want);
       if (!info) return;
-      track.stems[i] = await this.stem(info);
+      const stem = await this.stem(info);
+      if (ask !== this.asks || this.loaded.get(id) !== track) return;
+      track.stems[i] = stem;
       changed = true;
+      if (this.track === track && this.sources) this.swap(i);
     }));
-    if (changed && this.track === track) this.halt(); // the next tick starts the stems again, together
     return changed;
+  }
+
+  // One stem's source, through its own fade, starting from where the piece is now.
+  source(i, when, speed, from) {
+    const ctx = this.engine.ctx, s = this.track.stems[i];
+    const src = ctx.createBufferSource();
+    if (this.dir < 0 && !s.reversed) {
+      s.reversed = ctx.createBuffer(s.buffer.numberOfChannels, s.buffer.length, s.buffer.sampleRate);
+      for (let ch = 0; ch < s.buffer.numberOfChannels; ch++) s.reversed.copyToChannel(Float32Array.from(s.buffer.getChannelData(ch)).reverse(), ch);
+    }
+    src.buffer = this.dir < 0 ? s.reversed : s.buffer;
+    src.playbackRate.value = speed;
+    const fade = ctx.createGain();
+    fade.gain.value = from;
+    src.connect(fade).connect(this.wiring.gains[i]);
+    const at = this.dir < 0 ? s.buffer.duration - this.time : this.time;
+    src.start(when, Math.max(0, Math.min(s.buffer.duration - 0.01, at)));
+    return { src, fade };
+  }
+
+  // A stem has a new voice: bring it in over the old one, in step, while the rest plays on.
+  swap(i) {
+    const now = this.engine.ctx.currentTime, old = this.sources[i], gone = this.fades[i];
+    gone.gain.setTargetAtTime(0, now, 0.15);
+    try { old.stop(now + 0.9); } catch { /* already stopped */ }
+    old.onended = () => gone.disconnect();
+    const { src, fade } = this.source(i, now + 0.03, Math.max(STOPPED, Math.abs(this.rate)), 0);
+    fade.gain.setTargetAtTime(1, now + 0.03, 0.15);
+    this.sources[i] = src;
+    this.fades[i] = fade;
   }
 
   seek(time) { this.time = Math.max(0, Math.min((this.track?.seconds ?? 0) - 0.05, time)); this.halt(); }
 
   // Switch to a loaded track and build its wiring: stem -> its gain -> the element's meter -> speakers.
   use(id) {
-    this.halt();
-    this.wiring?.out.disconnect();
+    // What was playing fades out and is then let go.
+    this.halt(0.12);
+    const was = this.wiring?.out;
+    if (was) setTimeout(() => was.disconnect(), 900);
     // Decoded stems are large, so keep only the track in use and the newest one loaded ahead.
     const keep = new Set([id, [...this.loaded.keys()].pop()]);
     for (const k of [...this.loaded.keys()]) if (!keep.has(k)) this.loaded.delete(k);
@@ -125,29 +163,20 @@ export class Player {
 
   rewind() { this.halt(); this.time = 0; }
 
-  halt() {
+  halt(fade = 0.03) {
     if (!this.sources) return;
     const now = this.engine.ctx.currentTime;
-    this.wiring.out.gain.setTargetAtTime(0, now, 0.03);
-    this.sources.forEach((src) => { try { src.stop(now + 0.15); } catch { /* already stopped */ } });
-    this.sources = null;
+    this.wiring.out.gain.cancelScheduledValues(now);
+    this.wiring.out.gain.setTargetAtTime(0, now, fade);
+    this.sources.forEach((src) => { try { src.stop(now + fade * 5); } catch { /* already stopped */ } });
+    this.sources = this.fades = null;
   }
 
   begin(speed) {
-    const ctx = this.engine.ctx, when = ctx.currentTime + 0.03;
-    this.sources = this.track.stems.map((s, i) => {
-      const src = ctx.createBufferSource();
-      if (this.dir < 0 && !s.reversed) {
-        s.reversed = ctx.createBuffer(s.buffer.numberOfChannels, s.buffer.length, s.buffer.sampleRate);
-        for (let ch = 0; ch < s.buffer.numberOfChannels; ch++) s.reversed.copyToChannel(Float32Array.from(s.buffer.getChannelData(ch)).reverse(), ch);
-      }
-      src.buffer = this.dir < 0 ? s.reversed : s.buffer;
-      src.playbackRate.value = speed;
-      src.connect(this.wiring.gains[i]);
-      const at = this.dir < 0 ? s.buffer.duration - this.time : this.time;
-      src.start(when, Math.max(0, Math.min(s.buffer.duration - 0.01, at)));
-      return src;
-    });
+    const when = this.engine.ctx.currentTime + 0.03;
+    const made = this.track.stems.map((s, i) => this.source(i, when, speed, 1));
+    this.sources = made.map((m) => m.src);
+    this.fades = made.map((m) => m.fade);
   }
 
   // Called every frame.
@@ -164,22 +193,24 @@ export class Player {
     if (this.target === 0 && Math.abs(this.rate) < 0.01) this.rate = 0;
     const speed = Math.abs(this.rate), dir = this.rate < 0 ? -1 : 1, moving = speed >= STOPPED;
 
-    if (!moving) { this.halt(); return; }
+    if (!moving) { this.halt(0.08); return; } // stopping: a short fade, not a cut
     this.time += this.rate * dt;
     const wrapped = this.time >= this.track.seconds || this.time < 0;
     if (wrapped) this.time = ((this.time % this.track.seconds) + this.track.seconds) % this.track.seconds;
     if (wrapped || dir !== this.dir) { this.halt(); this.dir = dir; }
     if (!this.sources) this.begin(speed);
     this.sources.forEach((src) => src.playbackRate.setTargetAtTime(speed, now, 0.05));
-    this.wiring.out.gain.setTargetAtTime(1.1 * Math.min(1, speed / 0.25), now, 0.05);
+    this.wiring.out.gain.setTargetAtTime(1.1 * Math.min(1, speed / 0.25) * this.duck, now, 0.12);
 
     const solo = this.players.some((p) => p.solo);
     this.track.stems.forEach((s, i) => {
       const p = this.players.find((q) => q.sound === `${this.track.info.artwork}.${s.element}`);
-      const on = p && !p.muted && (!solo || p.solo) && (s.layer === 'nature' || this.musicOn);
+      // `from` and `to`, 0 to 1 of the way through: the part of the loop this element plays in.
+      const u = this.time / this.track.seconds, within = p && u >= (p.from ?? 0) && u <= (p.to ?? 1);
+      const on = within && !p.muted && (!solo || p.solo) && (s.layer === 'nature' || this.musicOn);
       // A mixer volume of 0.8 is the level the piece was composed at.
       const shape = (SHAPES[p?.shape] ?? SHAPES.auto).at(this.time / this.track.seconds);
-      this.wiring.gains[i].gain.setTargetAtTime(on ? (p.gain / 0.8) * shape : 0, now, 0.08);
+      this.wiring.gains[i].gain.setTargetAtTime(on ? (p.gain / 0.8) * shape : 0, now, 0.2);
     });
   }
 

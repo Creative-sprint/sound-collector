@@ -71,7 +71,7 @@ export const ARTWORKS = {
         ],
       },
       {
-        id: 'starry-night.village', label: 'The dark village houses', role: 'rare', kind: 'shot', rare: true, at: [0.72, 0.88], spots: [[0.72, 0.88, 0.07], [0.5, 0.9, 0.05]],
+        id: 'starry-night.village', label: 'Village houses', role: 'rare', kind: 'shot', rare: true, at: [0.72, 0.88], spots: [[0.72, 0.88, 0.07], [0.5, 0.9, 0.05]],
         note: 'You could not see a village from his window. He invented this one.',
         variants: [
           { name: 'A dog barking far away', picks: 265, make: ['bark', { barks: [[0.1, 330, 170, 0.16], [0.42, 318, 170, 0.16], [1.25, 306, 170, 0.16]] }] },
